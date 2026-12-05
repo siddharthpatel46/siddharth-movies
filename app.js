@@ -3,117 +3,32 @@
 
 /* =========================================
    SIDDHARTH ENTERTAINMENT
-   Frontend application
+   Cloudflare Admin Login + Frontend
 ========================================= */
+
+const API_URL = "https://super-term-26c2.modelsiddu061.workers.dev";
 
 const STORAGE = {
   movies: "siddharth_enterprise_movies",
   watchlist: "siddharth_enterprise_watchlist",
   history: "siddharth_enterprise_history",
-  profile: "siddharth_enterprise_profile"
+  profile: "siddharth_enterprise_profile",
+  adminToken: "siddharth_admin_session_token"
 };
 
 const demoMovies = [
-  {
-    id: 1,
-    title: "Beyond The Frame",
-    genre: "Drama",
-    language: "English",
-    year: 2026,
-    type: "Movie",
-    access: "free",
-    description: "A filmmaker discovers the power of stories and unexpected possibilities.",
-    poster: "",
-    video: ""
-  },
-  {
-    id: 2,
-    title: "Midnight Signal",
-    genre: "Thriller",
-    language: "English",
-    year: 2026,
-    type: "Movie",
-    access: "premium",
-    description: "An independent thriller concept about a mysterious late-night broadcast.",
-    poster: "",
-    video: ""
-  },
-  {
-    id: 3,
-    title: "The Last Journey",
-    genre: "Adventure",
-    language: "Hindi",
-    year: 2025,
-    type: "Movie",
-    access: "free",
-    description: "A journey through extraordinary landscapes and unexpected discoveries.",
-    poster: "",
-    video: ""
-  },
-  {
-    id: 4,
-    title: "Quiet Earth",
-    genre: "Documentary",
-    language: "English",
-    year: 2025,
-    type: "Documentary",
-    access: "free",
-    description: "A documentary concept exploring people, nature and change.",
-    poster: "",
-    video: ""
-  },
-  {
-    id: 5,
-    title: "City Stories",
-    genre: "Comedy",
-    language: "Telugu",
-    year: 2026,
-    type: "Series",
-    access: "premium",
-    description: "A collection of independent urban comedy stories.",
-    poster: "",
-    video: ""
-  },
-  {
-    id: 6,
-    title: "Hidden World",
-    genre: "Science Fiction",
-    language: "English",
-    year: 2025,
-    type: "Movie",
-    access: "free",
-    description: "An imaginative science fiction story about another world.",
-    poster: "",
-    video: ""
-  },
-  {
-    id: 7,
-    title: "Golden Horizon",
-    genre: "Drama",
-    language: "Tamil",
-    year: 2024,
-    type: "Movie",
-    access: "premium",
-    description: "An independent drama about hope and new beginnings.",
-    poster: "",
-    video: ""
-  },
-  {
-    id: 8,
-    title: "The Unknown",
-    genre: "Horror",
-    language: "Hindi",
-    year: 2025,
-    type: "Movie",
-    access: "free",
-    description: "A fictional mystery and suspense concept.",
-    poster: "",
-    video: ""
-  }
+  { id: 1, title: "Beyond The Frame", genre: "Drama", language: "English", year: 2026, type: "Movie", access: "free", description: "A filmmaker discovers the power of stories and unexpected possibilities.", poster: "", video: "" },
+  { id: 2, title: "Midnight Signal", genre: "Thriller", language: "English", year: 2026, type: "Movie", access: "premium", description: "An independent thriller concept about a mysterious late-night broadcast.", poster: "", video: "" },
+  { id: 3, title: "The Last Journey", genre: "Adventure", language: "Hindi", year: 2025, type: "Movie", access: "free", description: "A journey through extraordinary landscapes and unexpected discoveries.", poster: "", video: "" },
+  { id: 4, title: "Quiet Earth", genre: "Documentary", language: "English", year: 2025, type: "Documentary", access: "free", description: "A documentary concept exploring people, nature and change.", poster: "", video: "" },
+  { id: 5, title: "City Stories", genre: "Comedy", language: "Telugu", year: 2026, type: "Series", access: "premium", description: "A collection of independent urban comedy stories.", poster: "", video: "" },
+  { id: 6, title: "Hidden World", genre: "Science Fiction", language: "English", year: 2025, type: "Movie", access: "free", description: "An imaginative science fiction story about another world.", poster: "", video: "" },
+  { id: 7, title: "Golden Horizon", genre: "Drama", language: "Tamil", year: 2024, type: "Movie", access: "premium", description: "An independent drama about hope and new beginnings.", poster: "", video: "" },
+  { id: 8, title: "The Unknown", genre: "Horror", language: "Hindi", year: 2025, type: "Movie", access: "free", description: "A fictional mystery and suspense concept.", poster: "", video: "" }
 ];
 
 /* =========================================
-   DATA STORAGE
+   STORAGE
 ========================================= */
 
 function loadData(key, fallback) {
@@ -134,14 +49,18 @@ let profile = loadData(STORAGE.profile, {
 });
 
 function saveData() {
-  localStorage.setItem(STORAGE.movies, JSON.stringify(movies));
-  localStorage.setItem(STORAGE.watchlist, JSON.stringify(watchlist));
-  localStorage.setItem(STORAGE.history, JSON.stringify(history));
-  localStorage.setItem(STORAGE.profile, JSON.stringify(profile));
+  try {
+    localStorage.setItem(STORAGE.movies, JSON.stringify(movies));
+    localStorage.setItem(STORAGE.watchlist, JSON.stringify(watchlist));
+    localStorage.setItem(STORAGE.history, JSON.stringify(history));
+    localStorage.setItem(STORAGE.profile, JSON.stringify(profile));
+  } catch {
+    showToast("Could not save browser data");
+  }
 }
 
 /* =========================================
-   DOM HELPERS
+   HELPERS
 ========================================= */
 
 const $ = selector => document.querySelector(selector);
@@ -151,16 +70,6 @@ const watchlistGrid = $("#watchlistGrid");
 const modal = $("#modal");
 const modalContent = $("#modalContent");
 
-function escapeHTML(value) {
-  return String(value).replace(/[&<>"']/g, char => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#039;"
-  })[char]);
-}
-
 function showToast(message) {
   const toast = $("#toast");
   toast.textContent = message;
@@ -169,7 +78,7 @@ function showToast(message) {
   clearTimeout(showToast.timer);
   showToast.timer = setTimeout(() => {
     toast.classList.remove("show");
-  }, 2500);
+  }, 2800);
 }
 
 function openModal(content) {
@@ -185,10 +94,8 @@ function closeModal() {
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
-
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
-
   return node;
 }
 
@@ -198,6 +105,211 @@ function actionButton(label, callback, className = "small-action") {
   button.addEventListener("click", callback);
   return button;
 }
+
+function validHttpsURL(value) {
+  if (!value) return true;
+
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+/* =========================================
+   CLOUDFLARE ADMIN AUTHENTICATION
+========================================= */
+
+let adminAuthenticated = false;
+
+const adminSection = $("#admin");
+const adminForm = $("#movieForm");
+const adminList = $("#adminList");
+const adminWarning = adminSection.querySelector(".admin-warning");
+
+const adminLoginPanel = element("div", "admin-login-panel");
+const adminLoginForm = element("form", "admin-form");
+
+const loginTitle = element("h3", "", "Administrator Login");
+const loginDescription = element(
+  "p",
+  "card-meta",
+  "Sign in to access the Admin Studio."
+);
+
+const usernameInput = element("input");
+usernameInput.type = "text";
+usernameInput.placeholder = "Admin username";
+usernameInput.autocomplete = "username";
+usernameInput.required = true;
+usernameInput.value = "admin";
+
+const passwordInput = element("input");
+passwordInput.type = "password";
+passwordInput.placeholder = "Admin password";
+passwordInput.autocomplete = "current-password";
+passwordInput.required = true;
+
+const loginButton = element("button", "gold-button", "Admin Login");
+loginButton.type = "submit";
+
+const loginStatus = element("p", "card-meta", "");
+
+adminLoginForm.append(
+  usernameInput,
+  passwordInput,
+  loginButton
+);
+
+adminLoginPanel.append(
+  loginTitle,
+  loginDescription,
+  adminLoginForm,
+  loginStatus
+);
+
+adminSection.insertBefore(adminLoginPanel, adminWarning);
+
+const adminToolbar = element("div", "admin-toolbar");
+const adminStatus = element("p", "card-meta", "Administrator authenticated");
+const logoutButton = actionButton(
+  "Logout",
+  logoutAdmin,
+  "outline-button"
+);
+
+adminToolbar.append(adminStatus, logoutButton);
+adminSection.insertBefore(adminToolbar, adminForm);
+
+function setAdminVisibility(isLoggedIn) {
+  adminAuthenticated = isLoggedIn;
+
+  adminLoginPanel.classList.toggle("hidden", isLoggedIn);
+  adminToolbar.classList.toggle("hidden", !isLoggedIn);
+  adminForm.classList.toggle("hidden", !isLoggedIn);
+  adminList.classList.toggle("hidden", !isLoggedIn);
+
+  if (adminWarning) {
+    adminWarning.textContent = isLoggedIn
+      ? "Admin login is verified by Cloudflare. Movie changes are currently saved only in this browser, not shared with other visitors."
+      : "Administrator authentication is required to access the Admin Studio.";
+  }
+
+  renderAdmin();
+}
+
+async function adminRequest(path, options = {}) {
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      ...(options.headers || {})
+    }
+  });
+
+  let data = {};
+
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error("Invalid server response");
+  }
+
+  if (!response.ok) {
+    throw new Error(data.error || `Request failed (${response.status})`);
+  }
+
+  return data;
+}
+
+async function loginAdmin(event) {
+  event.preventDefault();
+
+  const username = usernameInput.value.trim();
+  const password = passwordInput.value;
+
+  if (!username || !password) {
+    showToast("Enter username and password");
+    return;
+  }
+
+  loginButton.disabled = true;
+  loginButton.textContent = "Verifying...";
+  loginStatus.textContent = "Connecting to secure admin service...";
+
+  try {
+    const result = await adminRequest("/admin/login", {
+      method: "POST",
+      body: JSON.stringify({ username, password })
+    });
+
+    if (!result.success || !result.token) {
+      throw new Error("Login was not successful");
+    }
+
+    sessionStorage.setItem(STORAGE.adminToken, result.token);
+    passwordInput.value = "";
+
+    const verified = await verifyAdminToken();
+
+    if (!verified) {
+      sessionStorage.removeItem(STORAGE.adminToken);
+      throw new Error("Admin verification failed");
+    }
+
+    loginStatus.textContent = "";
+    setAdminVisibility(true);
+    showToast("Admin login successful");
+  } catch (error) {
+    loginStatus.textContent = error.message;
+    showToast(error.message);
+  } finally {
+    loginButton.disabled = false;
+    loginButton.textContent = "Admin Login";
+  }
+}
+
+async function verifyAdminToken() {
+  const token = sessionStorage.getItem(STORAGE.adminToken);
+
+  if (!token) {
+    setAdminVisibility(false);
+    return false;
+  }
+
+  try {
+    const result = await adminRequest("/admin/verify", {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${token}`
+      }
+    });
+
+    const valid = result.authenticated === true;
+    setAdminVisibility(valid);
+
+    if (!valid) {
+      sessionStorage.removeItem(STORAGE.adminToken);
+    }
+
+    return valid;
+  } catch {
+    sessionStorage.removeItem(STORAGE.adminToken);
+    setAdminVisibility(false);
+    return false;
+  }
+}
+
+function logoutAdmin() {
+  sessionStorage.removeItem(STORAGE.adminToken);
+  passwordInput.value = "";
+  loginStatus.textContent = "";
+  setAdminVisibility(false);
+  showToast("Admin logged out");
+  adminLoginPanel.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+adminLoginForm.addEventListener("submit", loginAdmin);
 
 /* =========================================
    MOVIE FILTERING
@@ -213,7 +325,7 @@ function getFilteredMovies() {
   let result = movies.filter(movie => {
     const searchable =
       `${movie.title} ${movie.genre} ${movie.language} ${movie.description}`
-      .toLowerCase();
+        .toLowerCase();
 
     return (
       (!search || searchable.includes(search)) &&
@@ -223,106 +335,71 @@ function getFilteredMovies() {
     );
   });
 
-  if (sort === "latest") {
-    result.sort((a, b) => b.year - a.year);
-  }
-
-  if (sort === "oldest") {
-    result.sort((a, b) => a.year - b.year);
-  }
-
-  if (sort === "az") {
-    result.sort((a, b) => a.title.localeCompare(b.title));
-  }
+  if (sort === "latest") result.sort((a, b) => b.year - a.year);
+  if (sort === "oldest") result.sort((a, b) => a.year - b.year);
+  if (sort === "az") result.sort((a, b) => a.title.localeCompare(b.title));
 
   return result;
 }
 
 /* =========================================
-   MOVIE CARD CREATION
+   MOVIE CARDS
 ========================================= */
 
 function createMovieCard(movie) {
   const card = element("article", "movie-card");
-
   const poster = element("div", "poster");
 
-  if (movie.poster) {
-    try {
-      const url = new URL(movie.poster);
-
-      if (url.protocol === "https:") {
-        poster.style.backgroundImage =
-          `linear-gradient(0deg,#000a,transparent),url("${url.href}")`;
-      }
-    } catch {
-      // Keep the gradient placeholder.
-    }
+  if (movie.poster && validHttpsURL(movie.poster)) {
+    poster.style.backgroundImage =
+      `linear-gradient(0deg,#000a,transparent),url("${movie.poster}")`;
   }
 
-  const label = element(
+  poster.appendChild(element(
     "span",
     "poster-label",
     movie.access === "premium" ? "PREMIUM COLLECTION" : "FREE COLLECTION"
-  );
-
-  poster.appendChild(label);
+  ));
 
   const info = element("div", "card-content");
-  const title = element("h3", "", movie.title);
-
-  const meta = element(
+  info.appendChild(element("h3", "", movie.title));
+  info.appendChild(element(
     "p",
     "card-meta",
     `${movie.genre} · ${movie.language} · ${movie.year}`
-  );
-
-  const type = element(
+  ));
+  info.appendChild(element(
     "p",
     "access-tag",
     `${movie.type.toUpperCase()} · ${movie.access.toUpperCase()}`
-  );
+  ));
 
   const actions = element("div", "card-actions");
 
-  const detailsButton = actionButton("Details", () => {
-    showMovieDetails(movie.id);
-  });
-
-  const saved = watchlist.includes(movie.id);
-
-  const listButton = actionButton(
-    saved ? "Saved ✓" : "+ My List",
-    () => toggleWatchlist(movie.id)
+  actions.append(
+    actionButton("Details", () => showMovieDetails(movie.id)),
+    actionButton(
+      watchlist.includes(movie.id) ? "Saved ✓" : "+ My List",
+      () => toggleWatchlist(movie.id)
+    )
   );
 
-  actions.append(detailsButton, listButton);
-  info.append(title, meta, type, actions);
+  info.appendChild(actions);
   card.append(poster, info);
 
   return card;
 }
 
-/* =========================================
-   CATALOGUE RENDERING
-========================================= */
-
 function renderMovies() {
   const filtered = getFilteredMovies();
-
   grid.replaceChildren();
 
   filtered.forEach(movie => {
     grid.appendChild(createMovieCard(movie));
   });
 
-  $("#resultCount").textContent =
-    `${filtered.length} titles`;
-
-  $("#emptyState").classList.toggle(
-    "hidden",
-    filtered.length > 0
-  );
+  $("#resultCount").textContent = `${filtered.length} titles`;
+  $("#emptyState").classList.toggle("hidden", filtered.length > 0);
 }
 
 function renderWatchlist() {
@@ -366,66 +443,45 @@ function toggleWatchlist(id) {
 
 function showMovieDetails(id) {
   const movie = movies.find(item => item.id === id);
-
   if (!movie) return;
 
   const container = element("div");
 
-  container.appendChild(
-    element("div", "eyebrow", `${movie.type} · ${movie.year}`)
-  );
-
-  container.appendChild(
-    element("h2", "", movie.title)
-  );
-
-  container.appendChild(
+  container.append(
+    element("div", "eyebrow", `${movie.type} · ${movie.year}`),
+    element("h2", "", movie.title),
     element(
       "p",
       "",
       `${movie.genre} | ${movie.language} | ${movie.access.toUpperCase()}`
+    ),
+    element("p", "", movie.description),
+    element(
+      "div",
+      "modal-note",
+      movie.access === "premium"
+        ? "Premium access is a demonstration. Verified subscription checks are not yet connected."
+        : "Only authorized content can be streamed."
     )
   );
-
-  container.appendChild(
-    element("p", "", movie.description)
-  );
-
-  const warning = element(
-    "div",
-    "modal-note",
-    movie.access === "premium"
-      ? "Premium access is a demonstration. A verified subscription backend is required."
-      : "Only authorized content can be streamed."
-  );
-
-  container.appendChild(warning);
 
   const buttons = element("div", "card-actions");
 
-  buttons.appendChild(
-    actionButton(
-      watchlist.includes(id) ? "Remove from My List" : "Add to My List",
-      () => {
-        toggleWatchlist(id);
-        closeModal();
-      }
-    )
-  );
+  buttons.appendChild(actionButton(
+    watchlist.includes(id) ? "Remove from My List" : "Add to My List",
+    () => {
+      toggleWatchlist(id);
+      closeModal();
+    }
+  ));
 
-  if (movie.video) {
-    buttons.appendChild(
-      actionButton("Watch Video", () => {
-        openPlayer(movie);
-      })
-    );
-  } else {
-    buttons.appendChild(
-      actionButton("Playback unavailable", () => {
-        showToast("No authorized video URL has been configured");
-      })
-    );
-  }
+  buttons.appendChild(
+    movie.video
+      ? actionButton("Watch Video", () => openPlayer(movie))
+      : actionButton("Playback unavailable", () =>
+          showToast("No authorized video URL has been configured")
+        )
+  );
 
   container.appendChild(buttons);
   openModal(container);
@@ -436,32 +492,14 @@ function showMovieDetails(id) {
 ========================================= */
 
 function openPlayer(movie) {
-  if (!movie.video) {
-    showToast("Video URL is missing");
-    return;
-  }
-
-  let videoURL;
-
-  try {
-    videoURL = new URL(movie.video);
-
-    if (videoURL.protocol !== "https:") {
-      showToast("Only HTTPS video URLs are accepted");
-      return;
-    }
-  } catch {
-    showToast("Invalid video URL");
+  if (!movie.video || !validHttpsURL(movie.video)) {
+    showToast("A valid HTTPS video URL is required");
     return;
   }
 
   const container = element("div");
-
-  container.appendChild(
-    element("div", "eyebrow", "NOW PLAYING")
-  );
-
-  container.appendChild(
+  container.append(
+    element("div", "eyebrow", "NOW PLAYING"),
     element("h2", "", movie.title)
   );
 
@@ -471,13 +509,11 @@ function openPlayer(movie) {
   video.playsInline = true;
 
   const source = document.createElement("source");
-  source.src = videoURL.href;
-
+  source.src = movie.video;
   video.appendChild(source);
 
-  container.appendChild(video);
-
-  container.appendChild(
+  container.append(
+    video,
     element(
       "p",
       "",
@@ -485,14 +521,8 @@ function openPlayer(movie) {
     )
   );
 
-  const historyEntry = {
-    id: movie.id,
-    title: movie.title,
-    date: new Date().toISOString()
-  };
-
   history = [
-    historyEntry,
+    { id: movie.id, title: movie.title, date: new Date().toISOString() },
     ...history.filter(item => item.id !== movie.id)
   ].slice(0, 30);
 
@@ -504,7 +534,6 @@ function openPlayer(movie) {
   });
 
   openModal(container);
-
   video.load();
 }
 
@@ -518,19 +547,16 @@ function renderHistory() {
 
   history.forEach(item => {
     const row = element("div", "history-item");
-
     const info = element("div");
+
     info.appendChild(element("strong", "", item.title));
 
     const date = new Date(item.date);
-
-    info.appendChild(
-      element(
-        "p",
-        "card-meta",
-        isNaN(date.getTime()) ? "" : date.toLocaleString()
-      )
-    );
+    info.appendChild(element(
+      "p",
+      "card-meta",
+      isNaN(date.getTime()) ? "" : date.toLocaleString()
+    ));
 
     const movie = movies.find(m => m.id === item.id);
 
@@ -545,31 +571,26 @@ function renderHistory() {
     list.appendChild(row);
   });
 
-  if (history.length === 0) {
-    list.appendChild(
-      element("p", "empty-message", "No viewing history yet.")
-    );
+  if (!history.length) {
+    list.appendChild(element("p", "empty-message", "No viewing history yet."));
   }
 }
 
 /* =========================================
-   ADMIN CATALOGUE DEMO
+   ADMIN MOVIE MANAGEMENT - LOCAL ONLY
 ========================================= */
 
 function renderAdmin() {
-  const list = $("#adminList");
-  list.replaceChildren();
+  adminList.replaceChildren();
+
+  if (!adminAuthenticated) return;
 
   movies.forEach(movie => {
     const row = element("div", "admin-row");
-
     const info = element("div");
 
-    info.appendChild(
-      element("strong", "", movie.title)
-    );
-
-    info.appendChild(
+    info.append(
+      element("strong", "", movie.title),
       element(
         "p",
         "card-meta",
@@ -577,38 +598,43 @@ function renderAdmin() {
       )
     );
 
-    const remove = actionButton(
-      "Delete",
-      () => deleteMovie(movie.id)
+    row.append(
+      info,
+      actionButton("Delete", () => deleteMovie(movie.id))
     );
 
-    row.append(info, remove);
-    list.appendChild(row);
+    adminList.appendChild(row);
   });
 }
 
 function deleteMovie(id) {
-  const movie = movies.find(item => item.id === id);
+  if (!adminAuthenticated) {
+    showToast("Admin login required");
+    return;
+  }
 
+  const movie = movies.find(item => item.id === id);
   if (!movie) return;
 
-  const confirmed = window.confirm(
-    `Delete ${movie.title} from this browser's catalogue?`
-  );
-
-  if (!confirmed) return;
+  if (!window.confirm(`Delete ${movie.title} from this browser's catalogue?`)) {
+    return;
+  }
 
   movies = movies.filter(item => item.id !== id);
   watchlist = watchlist.filter(item => item !== id);
 
   saveData();
   refreshAll();
-
-  showToast("Catalogue entry deleted locally");
+  showToast("Movie deleted from this browser");
 }
 
-$("#movieForm").addEventListener("submit", event => {
+adminForm.addEventListener("submit", event => {
   event.preventDefault();
+
+  if (!adminAuthenticated) {
+    showToast("Admin login required");
+    return;
+  }
 
   const title = $("#movieTitle").value.trim();
   const genre = $("#movieGenre").value.trim();
@@ -630,21 +656,12 @@ $("#movieForm").addEventListener("submit", event => {
     return;
   }
 
-  for (const address of [poster, video]) {
-    if (address) {
-      try {
-        if (new URL(address).protocol !== "https:") {
-          showToast("Media URLs must use HTTPS");
-          return;
-        }
-      } catch {
-        showToast("Please enter a valid media URL");
-        return;
-      }
-    }
+  if (!validHttpsURL(poster) || !validHttpsURL(video)) {
+    showToast("Media URLs must be valid HTTPS URLs");
+    return;
   }
 
-  const newMovie = {
+  movies.unshift({
     id: Date.now(),
     title,
     genre,
@@ -655,22 +672,19 @@ $("#movieForm").addEventListener("submit", event => {
     poster,
     video,
     description
-  };
-
-  movies.unshift(newMovie);
+  });
 
   saveData();
   refreshAll();
 
-  event.target.reset();
-
+  adminForm.reset();
   $("#movieLanguage").value = "English";
 
   showToast("Movie added to this browser's catalogue");
 });
 
 /* =========================================
-   PROFILE DEMONSTRATION
+   PROFILE
 ========================================= */
 
 function renderProfileButton() {
@@ -681,11 +695,8 @@ function renderProfileButton() {
 function editProfile() {
   const container = element("div");
 
-  container.appendChild(
-    element("div", "eyebrow", "PERSONAL SETTINGS")
-  );
-
-  container.appendChild(
+  container.append(
+    element("div", "eyebrow", "PERSONAL SETTINGS"),
     element("h2", "", "Edit Profile")
   );
 
@@ -701,68 +712,48 @@ function editProfile() {
 
   container.append(nameInput, emailInput);
 
-  container.appendChild(
-    element(
-      "div",
-      "modal-note",
-      "This is a local display profile, not a verified account."
-    )
-  );
+  container.appendChild(element(
+    "div",
+    "modal-note",
+    "This is a local display profile, not a verified account."
+  ));
 
-  container.appendChild(
-    actionButton("Save Profile", () => {
-      if (!nameInput.value.trim()) {
-        showToast("Enter a display name");
-        return;
-      }
+  container.appendChild(actionButton("Save Profile", () => {
+    if (!nameInput.value.trim()) {
+      showToast("Enter a display name");
+      return;
+    }
 
-      profile = {
-        name: nameInput.value.trim(),
-        email: emailInput.value.trim()
-      };
+    profile = {
+      name: nameInput.value.trim(),
+      email: emailInput.value.trim()
+    };
 
-      saveData();
-      renderProfileButton();
-      closeModal();
-      showToast("Local profile updated");
-    }, "gold-button action")
-  );
+    saveData();
+    renderProfileButton();
+    closeModal();
+    showToast("Local profile updated");
+  }, "gold-button action"));
 
   openModal(container);
 }
 
 /* =========================================
-   MEMBERSHIP DEMONSTRATION
+   MEMBERSHIP PREVIEW
 ========================================= */
 
 function choosePlan(plan) {
   const container = element("div");
 
-  container.appendChild(
-    element("div", "eyebrow", "SIDDHARTH MEMBERSHIP")
-  );
-
-  container.appendChild(
-    element("h2", "", `${plan} Plan`)
-  );
-
-  container.appendChild(
-    element(
-      "p",
-      "",
-      "You selected the " + plan + " membership."
-    )
-  );
-
-  container.appendChild(
+  container.append(
+    element("div", "eyebrow", "SIDDHARTH MEMBERSHIP"),
+    element("h2", "", `${plan} Plan`),
+    element("p", "", `You selected the ${plan} membership.`),
     element(
       "div",
       "modal-note",
-      "This is a plan preview only. No payment has been collected and no subscription has been activated. Real checkout and server-side payment verification must be integrated before launch."
-    )
-  );
-
-  container.appendChild(
+      "Payment is not connected. No payment has been collected and no subscription has been activated."
+    ),
     actionButton("Close", closeModal, "gold-button action")
   );
 
@@ -790,20 +781,16 @@ $("#clearSearch").addEventListener("click", () => {
   $("#languageFilter").value = "all";
   $("#typeFilter").value = "all";
   $("#sortFilter").value = "latest";
-
   renderMovies();
 });
 
 $("#searchFocus").addEventListener("click", () => {
   $("#searchInput").focus();
-
-  $("#movies").scrollIntoView({
-    behavior: "smooth"
-  });
+  $("#movies").scrollIntoView({ behavior: "smooth" });
 });
 
 /* =========================================
-   PROFILE AND NAVIGATION EVENTS
+   PROFILE AND NAVIGATION
 ========================================= */
 
 $("#profileButton").addEventListener("click", editProfile);
@@ -841,7 +828,7 @@ document.querySelectorAll(".plan-action").forEach(button => {
 });
 
 /* =========================================
-   REFRESH ALL SECTIONS
+   REFRESH
 ========================================= */
 
 function refreshAll() {
@@ -856,14 +843,15 @@ function refreshAll() {
    APPLICATION START
 ========================================= */
 
-function initializeApp() {
+async function initializeApp() {
   $("#year").textContent = new Date().getFullYear();
 
   refreshAll();
+  setAdminVisibility(false);
 
-  console.log(
-    "SIDDHARTH Entertainment frontend initialized."
-  );
+  console.log("SIDDHARTH Entertainment initialized.");
+
+  await verifyAdminToken();
 }
 
 initializeApp();
