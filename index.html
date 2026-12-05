@@ -2,92 +2,286 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>SIDDHARTH | Premium Cinema</title>
-  <link rel="stylesheet" href="styles.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#080808">
+<meta name="description" content="SIDDHARTH - Premium entertainment and cinema platform.">
+<title>SIDDHARTH | Premium Entertainment</title>
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
-<header class="navbar">
-  <a class="logo" href="#">SIDDHARTH<span>.</span></a>
+<div id="toast" class="toast"></div>
 
-  <nav>
+<header class="header">
+  <a class="logo" href="#home">SIDDHARTH<span>.</span></a>
+
+  <nav class="desktop-nav">
     <a href="#home">Home</a>
     <a href="#movies">Movies</a>
     <a href="#series">Series</a>
+    <a href="#watchlist">My List</a>
     <a href="#plans">Premium</a>
   </nav>
 
-  <button id="loginBtn">Sign In</button>
+  <div class="header-actions">
+    <button class="icon-button" id="searchFocus" aria-label="Search">⌕</button>
+    <button class="profile-button" id="profileButton">S</button>
+  </div>
 </header>
+
+<main>
 
 <section class="hero" id="home">
   <div class="hero-content">
-    <p class="tag">WELCOME TO SIDDHARTH CINEMA</p>
-    <h1>Unlimited Stories.<br>
-      <span>One Destination.</span>
-    </h1>
-    <p>
-      Discover movies, independent films and
-      entertainment in one premium platform.
-    </p>
-    <a href="#movies" class="main-btn">Explore Movies</a>
+    <div class="hero-label"><span class="live-dot"></span> THE SIDDHARTH COLLECTION</div>
+    <h1>Entertainment<br>Beyond <em>Limits.</em></h1>
+    <p>Discover extraordinary stories, independent cinema and unforgettable entertainment.</p>
+    <div class="hero-buttons">
+      <a href="#movies" class="gold-button">Explore Movies →</a>
+      <a href="#plans" class="glass-button">Explore Premium</a>
+    </div>
+    <div class="hero-meta">CINEMA · STORIES · ENTERTAINMENT</div>
+  </div>
+  <div class="hero-visual">
+    <div class="hero-circle"></div>
+    <div class="hero-poster">
+      <span>SIDDHARTH ORIGINALS</span>
+      <strong>BEYOND<br>THE<br>FRAME</strong>
+      <small>EVERY STORY MATTERS</small>
+    </div>
   </div>
 </section>
+
+<div class="announcement">
+  <span>✦</span> DISCOVER NEW STORIES
+  <span>✦</span> PREMIUM ENTERTAINMENT
+  <span>✦</span> YOUR CINEMA DESTINATION
+</div>
 
 <section class="section" id="movies">
-  <div class="section-title">
+  <div class="section-heading">
     <div>
-      <p class="tag">YOUR ENTERTAINMENT</p>
-      <h2>Popular Movies</h2>
+      <div class="eyebrow">EXPLORE THE UNIVERSE</div>
+      <h2>Discover Movies</h2>
+      <p>Find your next favourite story.</p>
     </div>
-    <input id="searchInput" placeholder="Search movies...">
+    <div class="search-area">
+      <input id="searchInput" placeholder="Search movies, genres..." aria-label="Search">
+      <button id="clearSearch">Clear</button>
+    </div>
   </div>
+
+  <div class="filter-bar">
+    <select id="genreFilter">
+      <option value="all">All Genres</option>
+      <option>Action</option>
+      <option>Adventure</option>
+      <option>Comedy</option>
+      <option>Drama</option>
+      <option>Documentary</option>
+      <option>Thriller</option>
+      <option>Science Fiction</option>
+      <option>Horror</option>
+      <option>Romance</option>
+    </select>
+
+    <select id="languageFilter">
+      <option value="all">All Languages</option>
+      <option>English</option>
+      <option>Telugu</option>
+      <option>Hindi</option>
+      <option>Tamil</option>
+      <option>Kannada</option>
+      <option>Malayalam</option>
+    </select>
+
+    <select id="typeFilter">
+      <option value="all">All Types</option>
+      <option>Movie</option>
+      <option>Series</option>
+      <option>Documentary</option>
+    </select>
+
+    <select id="sortFilter">
+      <option value="latest">Latest First</option>
+      <option value="oldest">Oldest First</option>
+      <option value="az">Name A-Z</option>
+    </select>
+  </div>
+
+  <div class="result-line">
+    <span id="resultCount">0 titles</span>
+    <span>CURATED FOR YOU</span>
+  </div>
+
   <div class="movie-grid" id="movieGrid"></div>
+  <div id="emptyState" class="empty-state hidden">
+    <h3>No titles found</h3>
+    <p>Try changing your search or filters.</p>
+  </div>
 </section>
 
-<section class="section" id="series">
-  <p class="tag">COMING SOON</p>
-  <h2>Original Series</h2>
-  <p>Discover new stories and original entertainment.</p>
+<section class="feature-section" id="series">
+  <div>
+    <div class="eyebrow">MORE THAN MOVIES</div>
+    <h2>Explore a world<br>of <em>stories.</em></h2>
+    <p>Discover series, documentaries and independent productions in one entertainment destination.</p>
+    <a href="#movies" class="gold-button">Explore Collection →</a>
+  </div>
+  <div class="feature-art">
+    <div class="feature-box">S<br><span>ORIGINALS</span></div>
+    <div class="feature-box second">CINEMA<br><span>COLLECTION</span></div>
+  </div>
 </section>
 
-<section class="plans section" id="plans">
-  <p class="tag">MEMBERSHIP</p>
-  <h2>Choose Your Plan</h2>
-
-  <div class="plan-grid">
-    <div class="plan">
-      <h3>Free</h3>
-      <h2>₹0</h2>
-      <p>Public catalogue</p>
-      <p>Free-to-view movies</p>
-    </div>
-
-    <div class="plan premium">
-      <h3>Monthly Premium</h3>
-      <h2>₹99</h2>
-      <p>Premium catalogue</p>
-      <p>HD playback</p>
-      <p>Watchlist</p>
-    </div>
-
-    <div class="plan">
-      <h3>Yearly Premium</h3>
-      <h2>₹999</h2>
-      <p>All premium features</p>
-      <p>Yearly membership</p>
+<section class="section" id="watchlist">
+  <div class="section-heading">
+    <div>
+      <div class="eyebrow">SAVED FOR LATER</div>
+      <h2>My Watchlist</h2>
+      <p>Your saved entertainment.</p>
     </div>
   </div>
-  <p class="note">Sample prices only. Payment integration is not yet active.</p>
+  <div class="movie-grid" id="watchlistGrid"></div>
+  <p class="empty-message" id="watchlistEmpty">Your watchlist is empty. Add a movie to get started.</p>
 </section>
+
+<section class="section history-section" id="history">
+  <div class="section-heading">
+    <div>
+      <div class="eyebrow">PICK UP WHERE YOU LEFT OFF</div>
+      <h2>Recently Watched</h2>
+    </div>
+    <button class="outline-button" id="clearHistory">Clear History</button>
+  </div>
+  <div class="history-list" id="historyList"></div>
+</section>
+
+<section class="plans-section" id="plans">
+  <div class="center-heading">
+    <div class="eyebrow">MEMBERSHIP EXPERIENCE</div>
+    <h2>Choose Your <em>Experience.</em></h2>
+    <p>Flexible plans for your entertainment.</p>
+  </div>
+
+  <div class="plans-grid">
+    <article class="plan-card">
+      <div class="eyebrow">STARTER</div>
+      <h3>Free</h3>
+      <div class="plan-price">₹0 <small>/ forever</small></div>
+      <ul>
+        <li>Public movie catalogue</li>
+        <li>Free content access</li>
+        <li>Personal watchlist</li>
+        <li>Basic browsing</li>
+      </ul>
+      <button class="outline-button plan-action" data-plan="Free">Choose Free</button>
+    </article>
+
+    <article class="plan-card popular-plan">
+      <div class="popular-label">POPULAR</div>
+      <div class="eyebrow">MONTHLY MEMBERSHIP</div>
+      <h3>Premium</h3>
+      <div class="plan-price">₹99 <small>/ month</small></div>
+      <ul>
+        <li>Premium catalogue access</li>
+        <li>HD where available</li>
+        <li>Continue watching</li>
+        <li>Premium membership</li>
+      </ul>
+      <button class="gold-button plan-action" data-plan="Monthly">Choose Monthly</button>
+    </article>
+
+    <article class="plan-card">
+      <div class="eyebrow">YEARLY MEMBERSHIP</div>
+      <h3>Premium Plus</h3>
+      <div class="plan-price">₹999 <small>/ year</small></div>
+      <ul>
+        <li>Monthly plan benefits</li>
+        <li>Yearly membership</li>
+        <li>Premium catalogue</li>
+        <li>Account preferences</li>
+      </ul>
+      <button class="outline-button plan-action" data-plan="Yearly">Choose Yearly</button>
+    </article>
+  </div>
+  <p class="disclaimer">Prices are illustrative. Payment and subscription activation are not connected.</p>
+</section>
+
+<section class="profile-section" id="profile">
+  <div>
+    <div class="eyebrow">YOUR ACCOUNT</div>
+    <h2>Personalize your cinema.</h2>
+    <p>Manage your display name and local viewing preferences.</p>
+  </div>
+  <button class="gold-button" id="editProfile">Edit Profile</button>
+</section>
+
+<section class="admin-section" id="admin">
+  <div class="section-heading">
+    <div>
+      <div class="eyebrow">CONTENT MANAGEMENT PREVIEW</div>
+      <h2>Admin Studio</h2>
+      <p>Manage the local demonstration catalogue.</p>
+    </div>
+    <span class="admin-badge">DEMO MODE</span>
+  </div>
+
+  <div class="admin-warning">
+    This browser-only studio is not a secure administrator account.
+    Changes are saved only in this browser. Do not publish private credentials or media keys here.
+  </div>
+
+  <form id="movieForm" class="admin-form">
+    <input id="movieTitle" placeholder="Movie title" required maxlength="80">
+    <input id="movieGenre" placeholder="Genre" required maxlength="40">
+    <input id="movieLanguage" placeholder="Language" value="English" required>
+    <input id="movieYear" type="number" placeholder="Release year" min="1900" max="2100" required>
+    <select id="movieType">
+      <option>Movie</option>
+      <option>Series</option>
+      <option>Documentary</option>
+    </select>
+    <select id="movieAccess">
+      <option value="free">Free</option>
+      <option value="premium">Premium</option>
+    </select>
+    <input id="moviePoster" type="url" placeholder="Poster image URL (optional)">
+    <input id="movieVideo" type="url" placeholder="Authorized video URL (optional)">
+    <textarea id="movieDescription" placeholder="Movie description" required maxlength="500"></textarea>
+    <button type="submit" class="gold-button">Add to Catalogue</button>
+  </form>
+
+  <div class="admin-list" id="adminList"></div>
+</section>
+
+<section class="about-section" id="about">
+  <div class="eyebrow">ABOUT SIDDHARTH</div>
+  <h2>Stories connect us.</h2>
+  <p>SIDDHARTH is an entertainment platform concept designed to bring authorized films, independent productions and stories together.</p>
+</section>
+
+</main>
 
 <footer>
-  <h2>SIDDHARTH.</h2>
-  <p>Premium Entertainment Platform</p>
-  <p>© 2026 SIDDHARTH. All rights reserved.</p>
+  <a class="logo" href="#home">SIDDHARTH<span>.</span></a>
+  <div class="footer-links">
+    <a href="#about">About</a>
+    <a href="#plans">Membership</a>
+    <a href="#profile">Account</a>
+    <a href="#admin">Admin Studio</a>
+  </div>
+  <p>© <span id="year"></span> SIDDHARTH Entertainment.</p>
+  <p>Only authorized content may be distributed.</p>
 </footer>
+
+<div id="modal" class="modal hidden" role="dialog" aria-modal="true">
+  <div class="modal-panel">
+    <button class="modal-close" id="modalClose" aria-label="Close">×</button>
+    <div id="modalContent"></div>
+  </div>
+</div>
 
 <script src="app.js"></script>
 </body>
