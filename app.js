@@ -3,32 +3,20 @@
 
 /* =========================================
    SIDDHARTH ENTERTAINMENT
-   Cloudflare Admin Login + Frontend
+   Cloudflare D1 + Admin API
 ========================================= */
 
 const API_URL = "https://super-term-26c2.modelsiddu061.workers.dev";
 
 const STORAGE = {
-  movies: "siddharth_enterprise_movies",
   watchlist: "siddharth_enterprise_watchlist",
   history: "siddharth_enterprise_history",
   profile: "siddharth_enterprise_profile",
   adminToken: "siddharth_admin_session_token"
 };
 
-const demoMovies = [
-  { id: 1, title: "Beyond The Frame", genre: "Drama", language: "English", year: 2026, type: "Movie", access: "free", description: "A filmmaker discovers the power of stories and unexpected possibilities.", poster: "", video: "" },
-  { id: 2, title: "Midnight Signal", genre: "Thriller", language: "English", year: 2026, type: "Movie", access: "premium", description: "An independent thriller concept about a mysterious late-night broadcast.", poster: "", video: "" },
-  { id: 3, title: "The Last Journey", genre: "Adventure", language: "Hindi", year: 2025, type: "Movie", access: "free", description: "A journey through extraordinary landscapes and unexpected discoveries.", poster: "", video: "" },
-  { id: 4, title: "Quiet Earth", genre: "Documentary", language: "English", year: 2025, type: "Documentary", access: "free", description: "A documentary concept exploring people, nature and change.", poster: "", video: "" },
-  { id: 5, title: "City Stories", genre: "Comedy", language: "Telugu", year: 2026, type: "Series", access: "premium", description: "A collection of independent urban comedy stories.", poster: "", video: "" },
-  { id: 6, title: "Hidden World", genre: "Science Fiction", language: "English", year: 2025, type: "Movie", access: "free", description: "An imaginative science fiction story about another world.", poster: "", video: "" },
-  { id: 7, title: "Golden Horizon", genre: "Drama", language: "Tamil", year: 2024, type: "Movie", access: "premium", description: "An independent drama about hope and new beginnings.", poster: "", video: "" },
-  { id: 8, title: "The Unknown", genre: "Horror", language: "Hindi", year: 2025, type: "Movie", access: "free", description: "A fictional mystery and suspense concept.", poster: "", video: "" }
-];
-
 /* =========================================
-   STORAGE
+   LOCAL USER DATA
 ========================================= */
 
 function loadData(key, fallback) {
@@ -40,8 +28,8 @@ function loadData(key, fallback) {
   }
 }
 
-let movies = loadData(STORAGE.movies, demoMovies);
-let watchlist = loadData(STORAGE.watchlist, []);
+let movies = [];
+let watchlist = loadData(STORAGE.watchlist, []).map(String);
 let history = loadData(STORAGE.history, []);
 let profile = loadData(STORAGE.profile, {
   name: "Siddharth",
@@ -50,7 +38,6 @@ let profile = loadData(STORAGE.profile, {
 
 function saveData() {
   try {
-    localStorage.setItem(STORAGE.movies, JSON.stringify(movies));
     localStorage.setItem(STORAGE.watchlist, JSON.stringify(watchlist));
     localStorage.setItem(STORAGE.history, JSON.stringify(history));
     localStorage.setItem(STORAGE.profile, JSON.stringify(profile));
@@ -72,6 +59,8 @@ const modalContent = $("#modalContent");
 
 function showToast(message) {
   const toast = $("#toast");
+  if (!toast) return;
+
   toast.textContent = message;
   toast.classList.add("show");
 
@@ -117,7 +106,97 @@ function validHttpsURL(value) {
 }
 
 /* =========================================
-   CLOUDFLARE ADMIN AUTHENTICATION
+   CLOUDFLARE API
+========================================= */
+
+function getAdminToken() {
+  return sessionStorage.getItem(STORAGE.adminToken) || "";
+}
+
+async function apiRequest(path, options = {}) {
+  const token = getAdminToken();
+
+  const requestHeaders = {
+    "Content-Type": "application/json",
+    ...(options.headers || {})
+  };
+
+  if (token) {
+    requestHeaders.Authorization = `Bearer ${token}`;
+  }
+
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers: requestHeaders
+  });
+
+  let data;
+
+  try {
+    data = await response.json();
+  } catch {
+    throw new Error("Invalid server response");
+  }
+
+  if (!response.ok) {
+    throw new Error(data.error || `Server error (${response.status})`);
+  }
+
+  return data;
+}
+
+/* =========================================
+   DATABASE MOVIE FORMAT
+========================================= */
+
+function normalizeMovie(movie) {
+  return {
+    id: String(movie.id),
+    title: movie.title || "",
+    genre: movie.genre || "",
+    language: movie.language || "",
+    year: Number(movie.year) || 0,
+    type: movie.type || "Movie",
+    access: movie.access || "free",
+    description: movie.description || "",
+    poster: movie.poster_url || "",
+    video: movie.video_url || ""
+  };
+}
+
+async function loadMoviesFromDatabase(showMessage = false) {
+  try {
+    const result = await apiRequest("/movies");
+
+    if (!result.success || !Array.isArray(result.movies)) {
+      throw new Error("Unexpected movie database response");
+    }
+
+    movies = result.movies.map(normalizeMovie);
+
+    // Remove watchlist items that no longer exist.
+    const validIds = new Set(movies.map(movie => movie.id));
+    watchlist = watchlist.filter(id => validIds.has(String(id)));
+
+    saveData();
+    refreshAll();
+
+    if (showMessage) {
+      showToast(`${movies.length} movies loaded from database`);
+    }
+
+    return true;
+  } catch (error) {
+    console.error("Movie database error:", error);
+    movies = [];
+    refreshAll();
+    showToast("Could not load movies: " + error.message);
+    return false;
+  }
+}
+
+/* =========================================
+   ADMIN AUTHENTICATION
 ========================================= */
 
 let adminAuthenticated = false;
@@ -172,6 +251,7 @@ adminSection.insertBefore(adminLoginPanel, adminWarning);
 
 const adminToolbar = element("div", "admin-toolbar");
 const adminStatus = element("p", "card-meta", "Administrator authenticated");
+
 const logoutButton = actionButton(
   "Logout",
   logoutAdmin,
@@ -191,35 +271,11 @@ function setAdminVisibility(isLoggedIn) {
 
   if (adminWarning) {
     adminWarning.textContent = isLoggedIn
-      ? "Admin login is verified by Cloudflare. Movie changes are currently saved only in this browser, not shared with other visitors."
+      ? "Admin verified by Cloudflare. Movie changes are saved in the shared D1 database."
       : "Administrator authentication is required to access the Admin Studio.";
   }
 
   renderAdmin();
-}
-
-async function adminRequest(path, options = {}) {
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers: {
-      "Content-Type": "application/json",
-      ...(options.headers || {})
-    }
-  });
-
-  let data = {};
-
-  try {
-    data = await response.json();
-  } catch {
-    throw new Error("Invalid server response");
-  }
-
-  if (!response.ok) {
-    throw new Error(data.error || `Request failed (${response.status})`);
-  }
-
-  return data;
 }
 
 async function loginAdmin(event) {
@@ -238,7 +294,7 @@ async function loginAdmin(event) {
   loginStatus.textContent = "Connecting to secure admin service...";
 
   try {
-    const result = await adminRequest("/admin/login", {
+    const result = await apiRequest("/admin/login", {
       method: "POST",
       body: JSON.stringify({ username, password })
     });
@@ -258,6 +314,7 @@ async function loginAdmin(event) {
     }
 
     loginStatus.textContent = "";
+    await loadMoviesFromDatabase();
     setAdminVisibility(true);
     showToast("Admin login successful");
   } catch (error) {
@@ -270,7 +327,7 @@ async function loginAdmin(event) {
 }
 
 async function verifyAdminToken() {
-  const token = sessionStorage.getItem(STORAGE.adminToken);
+  const token = getAdminToken();
 
   if (!token) {
     setAdminVisibility(false);
@@ -278,20 +335,17 @@ async function verifyAdminToken() {
   }
 
   try {
-    const result = await adminRequest("/admin/verify", {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${token}`
-      }
+    const result = await apiRequest("/admin/verify", {
+      method: "GET"
     });
 
     const valid = result.authenticated === true;
-    setAdminVisibility(valid);
 
     if (!valid) {
       sessionStorage.removeItem(STORAGE.adminToken);
     }
 
+    setAdminVisibility(valid);
     return valid;
   } catch {
     sessionStorage.removeItem(STORAGE.adminToken);
@@ -304,9 +358,14 @@ function logoutAdmin() {
   sessionStorage.removeItem(STORAGE.adminToken);
   passwordInput.value = "";
   loginStatus.textContent = "";
+
   setAdminVisibility(false);
   showToast("Admin logged out");
-  adminLoginPanel.scrollIntoView({ behavior: "smooth", block: "center" });
+
+  adminLoginPanel.scrollIntoView({
+    behavior: "smooth",
+    block: "center"
+  });
 }
 
 adminLoginForm.addEventListener("submit", loginAdmin);
@@ -358,16 +417,21 @@ function createMovieCard(movie) {
   poster.appendChild(element(
     "span",
     "poster-label",
-    movie.access === "premium" ? "PREMIUM COLLECTION" : "FREE COLLECTION"
+    movie.access === "premium"
+      ? "PREMIUM COLLECTION"
+      : "FREE COLLECTION"
   ));
 
   const info = element("div", "card-content");
+
   info.appendChild(element("h3", "", movie.title));
+
   info.appendChild(element(
     "p",
     "card-meta",
     `${movie.genre} · ${movie.language} · ${movie.year}`
   ));
+
   info.appendChild(element(
     "p",
     "access-tag",
@@ -379,7 +443,7 @@ function createMovieCard(movie) {
   actions.append(
     actionButton("Details", () => showMovieDetails(movie.id)),
     actionButton(
-      watchlist.includes(movie.id) ? "Saved ✓" : "+ My List",
+      watchlist.includes(String(movie.id)) ? "Saved ✓" : "+ My List",
       () => toggleWatchlist(movie.id)
     )
   );
@@ -406,7 +470,7 @@ function renderWatchlist() {
   watchlistGrid.replaceChildren();
 
   const savedMovies = movies.filter(movie =>
-    watchlist.includes(movie.id)
+    watchlist.includes(String(movie.id))
   );
 
   savedMovies.forEach(movie => {
@@ -424,6 +488,8 @@ function renderWatchlist() {
 ========================================= */
 
 function toggleWatchlist(id) {
+  id = String(id);
+
   if (watchlist.includes(id)) {
     watchlist = watchlist.filter(item => item !== id);
     showToast("Removed from your watchlist");
@@ -442,7 +508,7 @@ function toggleWatchlist(id) {
 ========================================= */
 
 function showMovieDetails(id) {
-  const movie = movies.find(item => item.id === id);
+  const movie = movies.find(item => String(item.id) === String(id));
   if (!movie) return;
 
   const container = element("div");
@@ -460,7 +526,7 @@ function showMovieDetails(id) {
       "div",
       "modal-note",
       movie.access === "premium"
-        ? "Premium access is a demonstration. Verified subscription checks are not yet connected."
+        ? "Premium membership checks and payment access are not yet connected."
         : "Only authorized content can be streamed."
     )
   );
@@ -468,7 +534,9 @@ function showMovieDetails(id) {
   const buttons = element("div", "card-actions");
 
   buttons.appendChild(actionButton(
-    watchlist.includes(id) ? "Remove from My List" : "Add to My List",
+    watchlist.includes(String(id))
+      ? "Remove from My List"
+      : "Add to My List",
     () => {
       toggleWatchlist(id);
       closeModal();
@@ -498,6 +566,7 @@ function openPlayer(movie) {
   }
 
   const container = element("div");
+
   container.append(
     element("div", "eyebrow", "NOW PLAYING"),
     element("h2", "", movie.title)
@@ -522,8 +591,12 @@ function openPlayer(movie) {
   );
 
   history = [
-    { id: movie.id, title: movie.title, date: new Date().toISOString() },
-    ...history.filter(item => item.id !== movie.id)
+    {
+      id: String(movie.id),
+      title: movie.title,
+      date: new Date().toISOString()
+    },
+    ...history.filter(item => String(item.id) !== String(movie.id))
   ].slice(0, 30);
 
   saveData();
@@ -552,13 +625,16 @@ function renderHistory() {
     info.appendChild(element("strong", "", item.title));
 
     const date = new Date(item.date);
+
     info.appendChild(element(
       "p",
       "card-meta",
       isNaN(date.getTime()) ? "" : date.toLocaleString()
     ));
 
-    const movie = movies.find(m => m.id === item.id);
+    const movie = movies.find(
+      m => String(m.id) === String(item.id)
+    );
 
     row.append(
       info,
@@ -572,12 +648,14 @@ function renderHistory() {
   });
 
   if (!history.length) {
-    list.appendChild(element("p", "empty-message", "No viewing history yet."));
+    list.appendChild(
+      element("p", "empty-message", "No viewing history yet.")
+    );
   }
 }
 
 /* =========================================
-   ADMIN MOVIE MANAGEMENT - LOCAL ONLY
+   ADMIN MOVIE MANAGEMENT - D1 DATABASE
 ========================================= */
 
 function renderAdmin() {
@@ -607,28 +685,40 @@ function renderAdmin() {
   });
 }
 
-function deleteMovie(id) {
+async function deleteMovie(id) {
   if (!adminAuthenticated) {
     showToast("Admin login required");
     return;
   }
 
-  const movie = movies.find(item => item.id === id);
+  const movie = movies.find(
+    item => String(item.id) === String(id)
+  );
+
   if (!movie) return;
 
-  if (!window.confirm(`Delete ${movie.title} from this browser's catalogue?`)) {
+  if (!window.confirm(`Delete "${movie.title}" from the shared database?`)) {
     return;
   }
 
-  movies = movies.filter(item => item.id !== id);
-  watchlist = watchlist.filter(item => item !== id);
+  try {
+    await apiRequest(`/movies/${encodeURIComponent(id)}`, {
+      method: "DELETE"
+    });
 
-  saveData();
-  refreshAll();
-  showToast("Movie deleted from this browser");
+    watchlist = watchlist.filter(item => item !== String(id));
+    history = history.filter(item => String(item.id) !== String(id));
+
+    await loadMoviesFromDatabase();
+    saveData();
+
+    showToast("Movie deleted from shared database");
+  } catch (error) {
+    showToast(error.message);
+  }
 }
 
-adminForm.addEventListener("submit", event => {
+adminForm.addEventListener("submit", async event => {
   event.preventDefault();
 
   if (!adminAuthenticated) {
@@ -651,7 +741,8 @@ adminForm.addEventListener("submit", event => {
     return;
   }
 
-  if (!Number.isInteger(year) || year < 1900 || year > 2100) {
+  if (!Number.isInteger(year) || year < 1888 ||
+      year > new Date().getFullYear() + 5) {
     showToast("Enter a valid release year");
     return;
   }
@@ -661,26 +752,38 @@ adminForm.addEventListener("submit", event => {
     return;
   }
 
-  movies.unshift({
-    id: Date.now(),
-    title,
-    genre,
-    language,
-    year,
-    type,
-    access,
-    poster,
-    video,
-    description
-  });
+  const submitButton = adminForm.querySelector(
+    'button[type="submit"], input[type="submit"]'
+  );
 
-  saveData();
-  refreshAll();
+  if (submitButton) submitButton.disabled = true;
 
-  adminForm.reset();
-  $("#movieLanguage").value = "English";
+  try {
+    await apiRequest("/movies", {
+      method: "POST",
+      body: JSON.stringify({
+        title,
+        genre,
+        language,
+        year,
+        type,
+        access,
+        description,
+        poster_url: poster,
+        video_url: video
+      })
+    });
 
-  showToast("Movie added to this browser's catalogue");
+    adminForm.reset();
+    $("#movieLanguage").value = "English";
+
+    await loadMoviesFromDatabase();
+    showToast("Movie added to shared database");
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    if (submitButton) submitButton.disabled = false;
+  }
 });
 
 /* =========================================
@@ -781,6 +884,7 @@ $("#clearSearch").addEventListener("click", () => {
   $("#languageFilter").value = "all";
   $("#typeFilter").value = "all";
   $("#sortFilter").value = "latest";
+
   renderMovies();
 });
 
@@ -851,6 +955,7 @@ async function initializeApp() {
 
   console.log("SIDDHARTH Entertainment initialized.");
 
+  await loadMoviesFromDatabase();
   await verifyAdminToken();
 }
 
