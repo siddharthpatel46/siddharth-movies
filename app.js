@@ -3,7 +3,6 @@
 
 /* =========================================
    SIDDHARTH ENTERTAINMENT
-   Frontend Application
    Cloudflare Worker + D1
 ========================================= */
 
@@ -495,7 +494,8 @@ function openPlayer(movie) {
 }
 
 /* =========================================
-   RAZORPAY TEST CHECKOUT
+   RAZORPAY CHECKOUT
+   Use Test Mode credentials for testing.
 ========================================= */
 
 function loadRazorpayScript() {
@@ -509,14 +509,19 @@ function loadRazorpayScript() {
       'script[src*="checkout.razorpay.com"]'
     );
 
+    if (script?.dataset.loaded === "true") {
+      resolve();
+      return;
+    }
+
     if (!script) {
       script = document.createElement("script");
       script.src = "https://checkout.razorpay.com/v1/checkout.js";
       script.async = true;
-      document.head.appendChild(script);
     }
 
     script.addEventListener("load", () => {
+      script.dataset.loaded = "true";
       if (window.Razorpay) resolve();
       else reject(new Error("Razorpay Checkout failed to initialize."));
     }, { once: true });
@@ -524,6 +529,8 @@ function loadRazorpayScript() {
     script.addEventListener("error", () => {
       reject(new Error("Could not load Razorpay Checkout."));
     }, { once: true });
+
+    if (!script.isConnected) document.head.appendChild(script);
   });
 }
 
@@ -610,13 +617,11 @@ async function choosePlan(plan) {
             ondismiss: () => showToast("Checkout closed.")
           },
 
-          theme: { color: "#D6AE62" }
+          theme: { color: "#e50914" }
         });
 
         checkout.on("payment.failed", event => {
-          showToast(
-            event.error?.description || "Payment failed."
-          );
+          showToast(event.error?.description || "Payment failed.");
         });
 
         closeModal();
@@ -696,10 +701,32 @@ if (adminSection) {
   }
 }
 
-function setAdminVisibility(active) {
+/* Admin button: create automatically if HTML does not contain it. */
+let adminAccessButton = $("#adminAccessButton");
+
+if (!adminAccessButton) {
+  const headerActions = $(".header-actions");
+
+  if (headerActions) {
+    adminAccessButton = element(
+      "button",
+      "outline-button",
+      "Admin Login"
+    );
+    adminAccessButton.id = "adminAccessButton";
+    adminAccessButton.type = "button";
+    headerActions.appendChild(adminAccessButton);
+  }
+}
+
+function setAdminVisibility(active, showLogin = false) {
   state.adminAuthenticated = active;
 
-  adminLoginPanel.classList.toggle("hidden", active);
+  if (adminSection) {
+    adminSection.classList.toggle("hidden", !active && !showLogin);
+  }
+
+  adminLoginPanel.classList.toggle("hidden", active || !showLogin);
   adminToolbar.classList.toggle("hidden", !active);
 
   if (adminForm) adminForm.classList.toggle("hidden", !active);
@@ -711,8 +738,22 @@ function setAdminVisibility(active) {
       : "Administrator login is required.";
   }
 
+  if (!active && showLogin) {
+    loginStatus.textContent = "";
+  }
+
   renderAdmin();
 }
+
+adminAccessButton?.addEventListener("click", () => {
+  if (!adminSection) {
+    showToast("Admin section missing from index.html.");
+    return;
+  }
+
+  setAdminVisibility(false, true);
+  adminSection.scrollIntoView({ behavior: "smooth" });
+});
 
 async function loginAdmin(event) {
   event.preventDefault();
@@ -747,6 +788,7 @@ async function loginAdmin(event) {
     showToast("Admin login successful.");
   } catch (error) {
     sessionStorage.removeItem(STORAGE.adminToken);
+    setAdminVisibility(false, true);
     loginStatus.textContent = error.message;
     showToast(error.message);
   } finally {
@@ -757,7 +799,7 @@ async function loginAdmin(event) {
 function logoutAdmin() {
   sessionStorage.removeItem(STORAGE.adminToken);
   passwordInput.value = "";
-  setAdminVisibility(false);
+  setAdminVisibility(false, false);
   showToast("Admin logged out.");
 }
 
@@ -765,7 +807,7 @@ adminLoginForm.addEventListener("submit", loginAdmin);
 
 async function verifyAdmin() {
   if (!getToken("admin")) {
-    setAdminVisibility(false);
+    setAdminVisibility(false, false);
     return;
   }
 
@@ -774,7 +816,7 @@ async function verifyAdmin() {
     setAdminVisibility(result.authenticated === true);
   } catch {
     sessionStorage.removeItem(STORAGE.adminToken);
-    setAdminVisibility(false);
+    setAdminVisibility(false, false);
   }
 }
 
@@ -1062,7 +1104,7 @@ async function initializeApp() {
   if (year) year.textContent = new Date().getFullYear();
 
   refreshAll();
-  setAdminVisibility(false);
+  setAdminVisibility(false, false);
 
   await loadMovies();
   await loadUser();
