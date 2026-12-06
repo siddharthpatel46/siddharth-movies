@@ -3,7 +3,8 @@
 
 /* =========================================
    SIDDHARTH ENTERTAINMENT
-   Cloudflare Worker + D1 + Razorpay
+   Frontend Application
+   Cloudflare Worker + D1
 ========================================= */
 
 const API_URL = "https://super-term-26c2.modelsiddu061.workers.dev";
@@ -11,27 +12,20 @@ const API_URL = "https://super-term-26c2.modelsiddu061.workers.dev";
 const STORAGE = {
   watchlist: "siddharth_enterprise_watchlist",
   history: "siddharth_enterprise_history",
-  profile: "siddharth_enterprise_profile",
   userToken: "siddharth_user_session_token",
   adminToken: "siddharth_admin_session_token"
 };
 
-const $ = selector => document.querySelector(selector);
+const $ = (selector, root = document) => root.querySelector(selector);
 
-const grid = $("#movieGrid");
-const watchlistGrid = $("#watchlistGrid");
-const modal = $("#modal");
-const modalContent = $("#modalContent");
-const adminSection = $("#admin");
-const adminForm = $("#movieForm");
-const adminList = $("#adminList");
-
-let movies = [];
-let watchlist = loadData(STORAGE.watchlist, []).map(String);
-let history = loadData(STORAGE.history, []);
-let user = null;
-let subscription = { active: false, plan: "Free" };
-let adminAuthenticated = false;
+const state = {
+  movies: [],
+  watchlist: loadData(STORAGE.watchlist, []).map(String),
+  history: loadData(STORAGE.history, []),
+  user: null,
+  subscription: { active: false, plan: "Free" },
+  adminAuthenticated: false
+};
 
 function loadData(key, fallback) {
   try {
@@ -42,56 +36,43 @@ function loadData(key, fallback) {
 }
 
 function saveData() {
-  localStorage.setItem(STORAGE.watchlist, JSON.stringify(watchlist));
-  localStorage.setItem(STORAGE.history, JSON.stringify(history));
+  localStorage.setItem(STORAGE.watchlist, JSON.stringify(state.watchlist));
+  localStorage.setItem(STORAGE.history, JSON.stringify(state.history));
+}
+
+function element(tag, className = "", text = "") {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
 }
 
 function showToast(message) {
   const toast = $("#toast");
-  if (!toast) return;
+  if (!toast) {
+    console.log(message);
+    return;
+  }
+
   toast.textContent = message;
   toast.classList.add("show");
   clearTimeout(showToast.timer);
   showToast.timer = setTimeout(() => toast.classList.remove("show"), 2800);
 }
 
-function element(tag, className = "", text = "") {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  node.textContent = text;
-  return node;
-}
-
-function actionButton(label, callback, className = "small-action") {
-  const button = element("button", className, label);
-  button.type = "button";
-  button.addEventListener("click", callback);
-  return button;
-}
-
-function openModal(content) {
-  modalContent.replaceChildren(content);
-  modal.classList.remove("hidden");
-}
-
-function closeModal() {
-  modal.classList.add("hidden");
-  modalContent.replaceChildren();
-}
-
-function getToken(type) {
+function getToken(type = "user") {
   return sessionStorage.getItem(
     type === "admin" ? STORAGE.adminToken : STORAGE.userToken
   ) || "";
 }
 
 async function apiRequest(path, options = {}, auth = "user") {
-  const token = getToken(auth);
   const headers = {
     "Content-Type": "application/json",
     ...(options.headers || {})
   };
 
+  const token = getToken(auth);
   if (token) headers.Authorization = `Bearer ${token}`;
 
   const response = await fetch(`${API_URL}${path}`, {
@@ -110,11 +91,40 @@ async function apiRequest(path, options = {}, auth = "user") {
 
 function validHttpsURL(value) {
   if (!value) return true;
+
   try {
     return new URL(value).protocol === "https:";
   } catch {
     return false;
   }
+}
+
+function openModal(content) {
+  const modal = $("#modal");
+  const modalContent = $("#modalContent");
+
+  if (!modal || !modalContent) {
+    showToast("Modal elements missing in index.html");
+    return;
+  }
+
+  modalContent.replaceChildren(content);
+  modal.classList.remove("hidden");
+}
+
+function closeModal() {
+  const modal = $("#modal");
+  const modalContent = $("#modalContent");
+
+  if (modal) modal.classList.add("hidden");
+  if (modalContent) modalContent.replaceChildren();
+}
+
+function actionButton(label, callback, className = "small-action") {
+  const button = element("button", className, label);
+  button.type = "button";
+  button.addEventListener("click", callback);
+  return button;
 }
 
 /* =========================================
@@ -138,30 +148,36 @@ function normalizeMovie(movie) {
 
 async function loadMovies() {
   try {
-    const result = await apiRequest("/movies", {}, "user");
-    if (!Array.isArray(result.movies)) throw new Error("Invalid movie response");
+    const result = await apiRequest("/movies");
 
-    movies = result.movies.map(normalizeMovie);
-    const validIds = new Set(movies.map(movie => movie.id));
-    watchlist = watchlist.filter(id => validIds.has(id));
+    if (!Array.isArray(result.movies)) {
+      throw new Error("Worker response does not contain a movies array");
+    }
+
+    state.movies = result.movies.map(normalizeMovie);
+
+    const ids = new Set(state.movies.map(movie => movie.id));
+    state.watchlist = state.watchlist.filter(id => ids.has(id));
 
     saveData();
     refreshAll();
   } catch (error) {
-    console.error(error);
+    console.error("Movie loading error:", error);
     showToast("Movie loading failed: " + error.message);
   }
 }
 
 function getFilteredMovies() {
-  const search = $("#searchInput").value.toLowerCase().trim();
-  const genre = $("#genreFilter").value;
-  const language = $("#languageFilter").value;
-  const type = $("#typeFilter").value;
-  const sort = $("#sortFilter").value;
+  const search = ($("#searchInput")?.value || "").toLowerCase().trim();
+  const genre = $("#genreFilter")?.value || "all";
+  const language = $("#languageFilter")?.value || "all";
+  const type = $("#typeFilter")?.value || "all";
+  const sort = $("#sortFilter")?.value || "latest";
 
-  const result = movies.filter(movie => {
-    const text = `${movie.title} ${movie.genre} ${movie.language} ${movie.description}`.toLowerCase();
+  const result = state.movies.filter(movie => {
+    const text =
+      `${movie.title} ${movie.genre} ${movie.language} ${movie.description}`.toLowerCase();
+
     return (!search || text.includes(search)) &&
       (genre === "all" || movie.genre === genre) &&
       (language === "all" || movie.language === language) &&
@@ -192,51 +208,72 @@ function createMovieCard(movie) {
 
   const info = element("div", "card-content");
   info.appendChild(element("h3", "", movie.title));
-  info.appendChild(element("p", "card-meta",
-    `${movie.genre} · ${movie.language} · ${movie.year}`));
-  info.appendChild(element("p", "access-tag",
-    `${movie.type.toUpperCase()} · ${movie.access.toUpperCase()}`));
+  info.appendChild(element(
+    "p",
+    "card-meta",
+    `${movie.genre} · ${movie.language} · ${movie.year}`
+  ));
+
+  info.appendChild(element(
+    "p",
+    "access-tag",
+    `${movie.type.toUpperCase()} · ${movie.access.toUpperCase()}`
+  ));
 
   const actions = element("div", "card-actions");
 
   actions.append(
     actionButton("Details", () => showMovieDetails(movie.id)),
     actionButton(
-      watchlist.includes(movie.id) ? "Saved ✓" : "+ My List",
+      state.watchlist.includes(movie.id) ? "Saved ✓" : "+ My List",
       () => toggleWatchlist(movie.id)
     )
   );
 
   info.appendChild(actions);
   card.append(poster, info);
+
   return card;
 }
 
 function renderMovies() {
+  const grid = $("#movieGrid");
+  if (!grid) return;
+
   const filtered = getFilteredMovies();
   grid.replaceChildren();
 
   filtered.forEach(movie => grid.appendChild(createMovieCard(movie)));
 
-  $("#resultCount").textContent = `${filtered.length} titles`;
-  $("#emptyState").classList.toggle("hidden", filtered.length > 0);
+  const count = $("#resultCount");
+  if (count) count.textContent = `${filtered.length} titles`;
+
+  const empty = $("#emptyState");
+  if (empty) empty.classList.toggle("hidden", filtered.length > 0);
 }
 
 function renderWatchlist() {
-  watchlistGrid.replaceChildren();
+  const grid = $("#watchlistGrid");
+  if (!grid) return;
 
-  const saved = movies.filter(movie => watchlist.includes(movie.id));
-  saved.forEach(movie => watchlistGrid.appendChild(createMovieCard(movie)));
+  grid.replaceChildren();
 
-  $("#watchlistEmpty").classList.toggle("hidden", saved.length > 0);
+  const saved = state.movies.filter(movie =>
+    state.watchlist.includes(movie.id)
+  );
+
+  saved.forEach(movie => grid.appendChild(createMovieCard(movie)));
+
+  const empty = $("#watchlistEmpty");
+  if (empty) empty.classList.toggle("hidden", saved.length > 0);
 }
 
 function toggleWatchlist(id) {
   id = String(id);
 
-  watchlist = watchlist.includes(id)
-    ? watchlist.filter(item => item !== id)
-    : [...watchlist, id];
+  state.watchlist = state.watchlist.includes(id)
+    ? state.watchlist.filter(item => item !== id)
+    : [...state.watchlist, id];
 
   saveData();
   renderMovies();
@@ -262,18 +299,22 @@ function showAuth() {
 
   const password = element("input");
   password.type = "password";
-  password.placeholder = "Password";
+  password.placeholder = "Password (minimum 8 characters)";
   password.required = true;
   password.minLength = 8;
 
   const status = element("p", "card-meta");
 
   const login = actionButton("Login", () => authenticate("login"));
-  const register = actionButton("Create Account", () => authenticate("register"), "gold-button");
+  const register = actionButton(
+    "Create Account",
+    () => authenticate("register"),
+    "gold-button"
+  );
 
   async function authenticate(mode) {
     if (!email.value.trim() || password.value.length < 8) {
-      status.textContent = "Enter a valid email and password (minimum 8 characters).";
+      status.textContent = "Enter a valid email and password.";
       return;
     }
 
@@ -290,8 +331,7 @@ function showAuth() {
             email: email.value.trim(),
             password: password.value
           })
-        },
-        "user"
+        }
       );
 
       if (result.token) {
@@ -299,7 +339,7 @@ function showAuth() {
       }
 
       if (!getToken("user")) {
-        throw new Error("Server did not return a login token. Check Worker response.");
+        throw new Error("Worker did not return a login token.");
       }
 
       password.value = "";
@@ -320,38 +360,40 @@ function showAuth() {
 
 async function loadUser() {
   if (!getToken("user")) {
-    user = null;
-    subscription = { active: false, plan: "Free" };
+    state.user = null;
+    state.subscription = { active: false, plan: "Free" };
     return;
   }
 
   try {
     const result = await apiRequest("/users/me");
-    user = result.user || result;
+    state.user = result.user || result;
     await loadSubscription();
-  } catch {
+  } catch (error) {
     sessionStorage.removeItem(STORAGE.userToken);
-    user = null;
-    subscription = { active: false, plan: "Free" };
+    state.user = null;
+    state.subscription = { active: false, plan: "Free" };
+    console.error("User session:", error);
   }
 }
 
 async function loadSubscription() {
   try {
     const result = await apiRequest("/subscription/status");
-    subscription = {
+
+    state.subscription = {
       active: result.active === true || result.status === "active",
       plan: result.plan || "Free"
     };
   } catch {
-    subscription = { active: false, plan: "Free" };
+    state.subscription = { active: false, plan: "Free" };
   }
 }
 
 function logoutUser() {
   sessionStorage.removeItem(STORAGE.userToken);
-  user = null;
-  subscription = { active: false, plan: "Free" };
+  state.user = null;
+  state.subscription = { active: false, plan: "Free" };
   showToast("Logged out");
 }
 
@@ -360,10 +402,11 @@ function logoutUser() {
 ========================================= */
 
 function showMovieDetails(id) {
-  const movie = movies.find(item => item.id === String(id));
+  const movie = state.movies.find(item => item.id === String(id));
   if (!movie) return;
 
   const box = element("div");
+
   box.append(
     element("div", "eyebrow", `${movie.type} · ${movie.year}`),
     element("h2", "", movie.title),
@@ -374,14 +417,14 @@ function showMovieDetails(id) {
   const actions = element("div", "card-actions");
 
   actions.appendChild(actionButton(
-    watchlist.includes(movie.id) ? "Remove from My List" : "Add to My List",
+    state.watchlist.includes(movie.id) ? "Remove from My List" : "Add to My List",
     () => {
       toggleWatchlist(movie.id);
       closeModal();
     }
   ));
 
-  if (movie.access === "premium" && !subscription.active) {
+  if (movie.access === "premium" && !state.subscription.active) {
     actions.appendChild(actionButton(
       "Unlock Premium",
       () => {
@@ -390,20 +433,20 @@ function showMovieDetails(id) {
       },
       "gold-button"
     ));
-  } else if (movie.video && movie.access === "free") {
+  } else if (movie.access === "premium") {
+    actions.appendChild(actionButton(
+      "Premium playback unavailable",
+      () => showToast("A protected playback API is not configured.")
+    ));
+  } else if (movie.video) {
     actions.appendChild(actionButton(
       "Watch Video",
       () => openPlayer(movie)
     ));
-  } else if (movie.access === "premium") {
-    actions.appendChild(actionButton(
-      "Premium playback unavailable",
-      () => showToast("Protected playback endpoint is not configured.")
-    ));
   } else {
     actions.appendChild(actionButton(
       "Playback unavailable",
-      () => showToast("No authorized video URL configured")
+      () => showToast("No video URL configured.")
     ));
   }
 
@@ -413,11 +456,12 @@ function showMovieDetails(id) {
 
 function openPlayer(movie) {
   if (!movie.video || !validHttpsURL(movie.video)) {
-    showToast("Valid HTTPS video URL required");
+    showToast("Valid HTTPS video URL required.");
     return;
   }
 
   const box = element("div");
+
   box.append(
     element("div", "eyebrow", "NOW PLAYING"),
     element("h2", "", movie.title)
@@ -434,113 +478,157 @@ function openPlayer(movie) {
   video.appendChild(source);
   box.appendChild(video);
 
-  history = [
+  state.history = [
     { id: movie.id, title: movie.title, date: new Date().toISOString() },
-    ...history.filter(item => String(item.id) !== movie.id)
+    ...state.history.filter(item => String(item.id) !== movie.id)
   ].slice(0, 30);
 
   saveData();
   renderHistory();
 
-  video.addEventListener("error", () => showToast("Video could not be loaded"));
+  video.addEventListener("error", () => {
+    showToast("Video could not be loaded.");
+  });
+
   openModal(box);
   video.load();
 }
 
 /* =========================================
-   RAZORPAY CHECKOUT
+   RAZORPAY TEST CHECKOUT
 ========================================= */
+
+function loadRazorpayScript() {
+  return new Promise((resolve, reject) => {
+    if (window.Razorpay) {
+      resolve();
+      return;
+    }
+
+    let script = document.querySelector(
+      'script[src*="checkout.razorpay.com"]'
+    );
+
+    if (!script) {
+      script = document.createElement("script");
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.async = true;
+      document.head.appendChild(script);
+    }
+
+    script.addEventListener("load", () => {
+      if (window.Razorpay) resolve();
+      else reject(new Error("Razorpay Checkout failed to initialize."));
+    }, { once: true });
+
+    script.addEventListener("error", () => {
+      reject(new Error("Could not load Razorpay Checkout."));
+    }, { once: true });
+  });
+}
 
 async function choosePlan(plan) {
   if (plan === "Free") {
-    showToast("Free catalogue selected");
+    showToast("Free catalogue selected.");
     closeModal();
     return;
   }
 
   if (!getToken("user")) {
-    showToast("Please login before subscribing");
+    showToast("Please login before subscribing.");
     showAuth();
     return;
   }
 
-  const planKey = plan.toLowerCase();
+  const planKey = String(plan).toLowerCase();
+
   if (!["monthly", "yearly"].includes(planKey)) {
-    showToast("Invalid membership plan");
+    showToast("Invalid membership plan.");
     return;
   }
 
   const box = element("div");
+
   box.append(
     element("div", "eyebrow", "SIDDHARTH MEMBERSHIP"),
     element("h2", "", `${plan} Premium`),
-    element("p", "", plan === "Monthly" ? "₹99 / month" : "₹999 / year"),
-    element("p", "card-meta", "Razorpay Test Mode checkout")
+    element("p", "", planKey === "monthly" ? "₹99 / month" : "₹999 / year"),
+    element("p", "card-meta", "Razorpay Test Mode")
   );
 
-  const payButton = actionButton("Continue to Checkout", async () => {
-    payButton.disabled = true;
-    payButton.textContent = "Creating order...";
+  const payButton = actionButton(
+    "Continue to Checkout",
+    async () => {
+      payButton.disabled = true;
+      payButton.textContent = "Preparing checkout...";
 
-    try {
-      const order = await apiRequest("/payment/create-order", {
-        method: "POST",
-        body: JSON.stringify({ plan: planKey })
-      });
+      try {
+        await loadRazorpayScript();
 
-      if (!order.order || !order.order.id) {
-        throw new Error("Worker did not return a valid Razorpay order");
+        const result = await apiRequest("/payment/create-order", {
+          method: "POST",
+          body: JSON.stringify({ plan: planKey })
+        });
+
+        if (!result.order?.id || !result.key_id) {
+          throw new Error("Invalid Razorpay order response from Worker.");
+        }
+
+        const checkout = new window.Razorpay({
+          key: result.key_id,
+          amount: result.order.amount,
+          currency: result.order.currency || "INR",
+          name: "SIDDHARTH Entertainment",
+          description: `${plan} Premium Membership`,
+          order_id: result.order.id,
+
+          handler: async response => {
+            try {
+              await apiRequest("/payment/verify", {
+                method: "POST",
+                body: JSON.stringify({
+                  razorpay_order_id: response.razorpay_order_id,
+                  razorpay_payment_id: response.razorpay_payment_id,
+                  razorpay_signature: response.razorpay_signature
+                })
+              });
+
+              await loadSubscription();
+              closeModal();
+
+              showToast(
+                state.subscription.active
+                  ? "Payment verified. Premium activated."
+                  : "Payment verified. Refresh membership status."
+              );
+            } catch (error) {
+              showToast("Verification failed: " + error.message);
+            }
+          },
+
+          modal: {
+            ondismiss: () => showToast("Checkout closed.")
+          },
+
+          theme: { color: "#D6AE62" }
+        });
+
+        checkout.on("payment.failed", event => {
+          showToast(
+            event.error?.description || "Payment failed."
+          );
+        });
+
+        closeModal();
+        checkout.open();
+      } catch (error) {
+        showToast(error.message);
+        payButton.disabled = false;
+        payButton.textContent = "Continue to Checkout";
       }
-
-      if (!window.Razorpay) {
-        throw new Error("Razorpay Checkout script is missing from index.html");
-      }
-
-      const options = {
-        key: order.key_id,
-        amount: order.order.amount,
-        currency: order.order.currency || "INR",
-        name: "SIDDHARTH Entertainment",
-        description: `${plan} Premium Membership`,
-        order_id: order.order.id,
-        handler: async function (response) {
-          try {
-            await apiRequest("/payment/verify", {
-              method: "POST",
-              body: JSON.stringify({
-                razorpay_order_id: response.razorpay_order_id,
-                razorpay_payment_id: response.razorpay_payment_id,
-                razorpay_signature: response.razorpay_signature
-              })
-            });
-
-            await loadSubscription();
-            closeModal();
-            showToast(subscription.active
-              ? "Payment verified. Premium activated."
-              : "Payment verified. Refresh membership status.");
-          } catch (error) {
-            showToast("Payment verification failed: " + error.message);
-          }
-        },
-        modal: {
-          ondismiss: () => showToast("Checkout closed")
-        },
-        theme: { color: "#D6AE62" }
-      };
-
-      const checkout = new window.Razorpay(options);
-      checkout.on("payment.failed", event => {
-        showToast(event.error?.description || "Payment failed");
-      });
-      checkout.open();
-      closeModal();
-    } catch (error) {
-      showToast(error.message);
-      payButton.disabled = false;
-      payButton.textContent = "Continue to Checkout";
-    }
-  }, "gold-button action");
+    },
+    "gold-button action"
+  );
 
   box.appendChild(payButton);
   openModal(box);
@@ -550,11 +638,25 @@ async function choosePlan(plan) {
    ADMIN AUTHENTICATION
 ========================================= */
 
-const adminWarning = adminSection.querySelector(".admin-warning");
+const adminSection = $("#admin");
+const adminForm = $("#movieForm");
+const adminList = $("#adminList");
+
+let adminWarning = adminSection?.querySelector(".admin-warning");
+
+if (adminSection && !adminWarning) {
+  adminWarning = element("p", "admin-warning");
+  adminSection.prepend(adminWarning);
+}
+
 const adminLoginPanel = element("div", "admin-login-panel");
 const adminLoginForm = element("form", "admin-form");
 const adminToolbar = element("div", "admin-toolbar");
-const adminStatus = element("p", "card-meta", "Administrator authenticated");
+const adminStatus = element(
+  "p",
+  "card-meta",
+  "Administrator authenticated"
+);
 
 const usernameInput = element("input");
 usernameInput.placeholder = "Admin username";
@@ -572,6 +674,7 @@ loginButton.type = "submit";
 const loginStatus = element("p", "card-meta");
 
 adminLoginForm.append(usernameInput, passwordInput, loginButton);
+
 adminLoginPanel.append(
   element("h3", "", "Administrator Login"),
   adminLoginForm,
@@ -583,19 +686,30 @@ adminToolbar.append(
   actionButton("Logout", logoutAdmin, "outline-button")
 );
 
-adminSection.insertBefore(adminLoginPanel, adminWarning);
-adminSection.insertBefore(adminToolbar, adminForm);
+if (adminSection) {
+  adminSection.insertBefore(adminLoginPanel, adminWarning || null);
+
+  if (adminForm) {
+    adminSection.insertBefore(adminToolbar, adminForm);
+  } else {
+    adminSection.appendChild(adminToolbar);
+  }
+}
 
 function setAdminVisibility(active) {
-  adminAuthenticated = active;
+  state.adminAuthenticated = active;
+
   adminLoginPanel.classList.toggle("hidden", active);
   adminToolbar.classList.toggle("hidden", !active);
-  adminForm.classList.toggle("hidden", !active);
-  adminList.classList.toggle("hidden", !active);
 
-  adminWarning.textContent = active
-    ? "Administrator authenticated through Cloudflare."
-    : "Administrator login is required.";
+  if (adminForm) adminForm.classList.toggle("hidden", !active);
+  if (adminList) adminList.classList.toggle("hidden", !active);
+
+  if (adminWarning) {
+    adminWarning.textContent = active
+      ? "Administrator authenticated through Cloudflare."
+      : "Administrator login is required.";
+  }
 
   renderAdmin();
 }
@@ -615,17 +729,22 @@ async function loginAdmin(event) {
       })
     }, "admin");
 
-    if (!result.token) throw new Error("Admin token missing");
+    if (!result.token) {
+      throw new Error("Admin token missing from Worker response.");
+    }
 
     sessionStorage.setItem(STORAGE.adminToken, result.token);
     passwordInput.value = "";
 
     const verify = await apiRequest("/admin/verify", {}, "admin");
-    if (verify.authenticated !== true) throw new Error("Admin verification failed");
+
+    if (verify.authenticated !== true) {
+      throw new Error("Admin verification failed.");
+    }
 
     setAdminVisibility(true);
     await loadMovies();
-    showToast("Admin login successful");
+    showToast("Admin login successful.");
   } catch (error) {
     sessionStorage.removeItem(STORAGE.adminToken);
     loginStatus.textContent = error.message;
@@ -639,7 +758,7 @@ function logoutAdmin() {
   sessionStorage.removeItem(STORAGE.adminToken);
   passwordInput.value = "";
   setAdminVisibility(false);
-  showToast("Admin logged out");
+  showToast("Admin logged out.");
 }
 
 adminLoginForm.addEventListener("submit", loginAdmin);
@@ -664,30 +783,39 @@ async function verifyAdmin() {
 ========================================= */
 
 function renderAdmin() {
-  adminList.replaceChildren();
-  if (!adminAuthenticated) return;
+  if (!adminList) return;
 
-  movies.forEach(movie => {
+  adminList.replaceChildren();
+
+  if (!state.adminAuthenticated) return;
+
+  state.movies.forEach(movie => {
     const row = element("div", "admin-row");
     const info = element("div");
 
     info.append(
       element("strong", "", movie.title),
-      element("p", "card-meta", `${movie.genre} · ${movie.year} · ${movie.access}`)
+      element(
+        "p",
+        "card-meta",
+        `${movie.genre} · ${movie.year} · ${movie.access}`
+      )
     );
 
     row.append(
       info,
       actionButton("Delete", () => deleteMovie(movie.id))
     );
+
     adminList.appendChild(row);
   });
 }
 
 async function deleteMovie(id) {
-  if (!adminAuthenticated) return;
+  if (!state.adminAuthenticated) return;
 
-  const movie = movies.find(item => item.id === String(id));
+  const movie = state.movies.find(item => item.id === String(id));
+
   if (!movie || !confirm(`Delete "${movie.title}"?`)) return;
 
   try {
@@ -695,66 +823,86 @@ async function deleteMovie(id) {
       method: "DELETE"
     }, "admin");
 
-    watchlist = watchlist.filter(item => item !== String(id));
-    history = history.filter(item => String(item.id) !== String(id));
+    state.watchlist = state.watchlist.filter(item => item !== String(id));
+    state.history = state.history.filter(
+      item => String(item.id) !== String(id)
+    );
 
     saveData();
     await loadMovies();
-    showToast("Movie deleted");
+    showToast("Movie deleted.");
   } catch (error) {
     showToast(error.message);
   }
 }
 
-adminForm.addEventListener("submit", async event => {
-  event.preventDefault();
-  if (!adminAuthenticated) return showToast("Admin login required");
+if (adminForm) {
+  adminForm.addEventListener("submit", async event => {
+    event.preventDefault();
 
-  const title = $("#movieTitle").value.trim();
-  const genre = $("#movieGenre").value.trim();
-  const language = $("#movieLanguage").value.trim();
-  const year = Number($("#movieYear").value);
-  const type = $("#movieType").value;
-  const access = $("#movieAccess").value;
-  const poster = $("#moviePoster").value.trim();
-  const video = $("#movieVideo").value.trim();
-  const description = $("#movieDescription").value.trim();
+    if (!state.adminAuthenticated) {
+      showToast("Admin login required.");
+      return;
+    }
 
-  if (!title || !genre || !language || !description) {
-    return showToast("Complete all required fields");
-  }
+    const title = $("#movieTitle")?.value.trim() || "";
+    const genre = $("#movieGenre")?.value.trim() || "";
+    const language = $("#movieLanguage")?.value.trim() || "";
+    const year = Number($("#movieYear")?.value);
+    const type = $("#movieType")?.value || "Movie";
+    const access = $("#movieAccess")?.value || "free";
+    const poster = $("#moviePoster")?.value.trim() || "";
+    const video = $("#movieVideo")?.value.trim() || "";
+    const description = $("#movieDescription")?.value.trim() || "";
 
-  if (!Number.isInteger(year) || year < 1888 || year > 2100) {
-    return showToast("Enter a valid release year");
-  }
+    if (!title || !genre || !language || !description) {
+      showToast("Complete all required fields.");
+      return;
+    }
 
-  if (!validHttpsURL(poster) || !validHttpsURL(video)) {
-    return showToast("Media URLs must use HTTPS");
-  }
+    if (!Number.isInteger(year) || year < 1888 || year > 2100) {
+      showToast("Enter a valid release year.");
+      return;
+    }
 
-  const submit = adminForm.querySelector('[type="submit"]');
-  submit.disabled = true;
+    if (!validHttpsURL(poster) || !validHttpsURL(video)) {
+      showToast("Media URLs must use HTTPS.");
+      return;
+    }
 
-  try {
-    await apiRequest("/movies", {
-      method: "POST",
-      body: JSON.stringify({
-        title, genre, language, year, type, access, description,
-        poster_url: poster,
-        video_url: video
-      })
-    }, "admin");
+    const submit = adminForm.querySelector('[type="submit"]');
+    if (submit) submit.disabled = true;
 
-    adminForm.reset();
-    $("#movieLanguage").value = "English";
-    await loadMovies();
-    showToast("Movie added to database");
-  } catch (error) {
-    showToast(error.message);
-  } finally {
-    submit.disabled = false;
-  }
-});
+    try {
+      await apiRequest("/movies", {
+        method: "POST",
+        body: JSON.stringify({
+          title,
+          genre,
+          language,
+          year,
+          type,
+          access,
+          description,
+          poster_url: poster,
+          video_url: video
+        })
+      }, "admin");
+
+      adminForm.reset();
+
+      const languageField = $("#movieLanguage");
+      if (languageField) languageField.value = "English";
+
+      await loadMovies();
+      showToast("Movie added to database.");
+    } catch (error) {
+      showToast(error.message);
+    } finally {
+      if (submit) submit.disabled = false;
+    }
+  });
+}
 
 /* =========================================
    PROFILE AND HISTORY
@@ -767,10 +915,15 @@ function editProfile() {
   }
 
   const box = element("div");
+
   box.append(
     element("div", "eyebrow", "YOUR ACCOUNT"),
-    element("h2", "", user?.email || "Member Account"),
-    element("p", "", `Membership: ${subscription.active ? subscription.plan : "Free"}`)
+    element("h2", "", state.user?.email || "Member Account"),
+    element(
+      "p",
+      "",
+      `Membership: ${state.subscription.active ? state.subscription.plan : "Free"}`
+    )
   );
 
   box.appendChild(actionButton("Refresh Membership", async () => {
@@ -789,30 +942,41 @@ function editProfile() {
 
 function renderHistory() {
   const list = $("#historyList");
+  if (!list) return;
+
   list.replaceChildren();
 
-  history.forEach(item => {
+  state.history.forEach(item => {
     const row = element("div", "history-item");
     const info = element("div");
+
     info.appendChild(element("strong", "", item.title));
 
     const date = new Date(item.date);
-    info.appendChild(element("p", "card-meta",
-      isNaN(date.getTime()) ? "" : date.toLocaleString()));
 
-    const movie = movies.find(m => m.id === String(item.id));
+    info.appendChild(element(
+      "p",
+      "card-meta",
+      isNaN(date.getTime()) ? "" : date.toLocaleString()
+    ));
+
+    const movie = state.movies.find(m => m.id === String(item.id));
+
     row.append(
       info,
       actionButton("Watch Again", () => {
         if (movie) showMovieDetails(movie.id);
-        else showToast("Title unavailable");
+        else showToast("Title unavailable.");
       })
     );
+
     list.appendChild(row);
   });
 
-  if (!history.length) {
-    list.appendChild(element("p", "empty-message", "No viewing history yet."));
+  if (!state.history.length) {
+    list.appendChild(
+      element("p", "empty-message", "No viewing history yet.")
+    );
   }
 }
 
@@ -827,37 +991,49 @@ function renderHistory() {
   "#typeFilter",
   "#sortFilter"
 ].forEach(selector => {
-  $(selector).addEventListener("input", renderMovies);
-  $(selector).addEventListener("change", renderMovies);
+  const input = $(selector);
+  if (!input) return;
+
+  input.addEventListener("input", renderMovies);
+  input.addEventListener("change", renderMovies);
 });
 
-$("#clearSearch").addEventListener("click", () => {
-  $("#searchInput").value = "";
-  $("#genreFilter").value = "all";
-  $("#languageFilter").value = "all";
-  $("#typeFilter").value = "all";
-  $("#sortFilter").value = "latest";
+$("#clearSearch")?.addEventListener("click", () => {
+  const defaults = {
+    "#searchInput": "",
+    "#genreFilter": "all",
+    "#languageFilter": "all",
+    "#typeFilter": "all",
+    "#sortFilter": "latest"
+  };
+
+  Object.entries(defaults).forEach(([selector, value]) => {
+    const input = $(selector);
+    if (input) input.value = value;
+  });
+
   renderMovies();
 });
 
-$("#searchFocus").addEventListener("click", () => {
-  $("#searchInput").focus();
-  $("#movies").scrollIntoView({ behavior: "smooth" });
+$("#searchFocus")?.addEventListener("click", () => {
+  $("#searchInput")?.focus();
+  $("#movies")?.scrollIntoView({ behavior: "smooth" });
 });
 
-$("#profileButton").addEventListener("click", editProfile);
-$("#editProfile").addEventListener("click", editProfile);
+$("#profileButton")?.addEventListener("click", editProfile);
+$("#editProfile")?.addEventListener("click", editProfile);
 
-$("#clearHistory").addEventListener("click", () => {
-  history = [];
+$("#clearHistory")?.addEventListener("click", () => {
+  state.history = [];
   saveData();
   renderHistory();
-  showToast("History cleared");
+  showToast("History cleared.");
 });
 
-$("#modalClose").addEventListener("click", closeModal);
-modal.addEventListener("click", event => {
-  if (event.target === modal) closeModal();
+$("#modalClose")?.addEventListener("click", closeModal);
+
+$("#modal")?.addEventListener("click", event => {
+  if (event.target === $("#modal")) closeModal();
 });
 
 document.addEventListener("keydown", event => {
@@ -865,7 +1041,9 @@ document.addEventListener("keydown", event => {
 });
 
 document.querySelectorAll(".plan-action").forEach(button => {
-  button.addEventListener("click", () => choosePlan(button.dataset.plan));
+  button.addEventListener("click", () => {
+    choosePlan(button.dataset.plan);
+  });
 });
 
 /* =========================================
@@ -880,14 +1058,8 @@ function refreshAll() {
 }
 
 async function initializeApp() {
-  $("#year").textContent = new Date().getFullYear();
-
-  if (!document.querySelector('script[src*="checkout.razorpay.com"]')) {
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.async = true;
-    document.head.appendChild(script);
-  }
+  const year = $("#year");
+  if (year) year.textContent = new Date().getFullYear();
 
   refreshAll();
   setAdminVisibility(false);
