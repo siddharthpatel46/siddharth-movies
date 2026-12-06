@@ -3,7 +3,7 @@
 
 /* =========================================
    SIDDHARTH ENTERTAINMENT
-   Cloudflare Worker + D1
+   Cloudflare Worker + D1 + Razorpay Test Mode
 ========================================= */
 
 const API_URL = "https://super-term-26c2.modelsiddu061.workers.dev";
@@ -26,6 +26,12 @@ const state = {
   adminAuthenticated: false
 };
 
+let razorpayLoading = null;
+
+/* =========================================
+   STORAGE + HELPERS
+========================================= */
+
 function loadData(key, fallback) {
   try {
     return JSON.parse(localStorage.getItem(key)) ?? fallback;
@@ -41,8 +47,10 @@ function saveData() {
 
 function element(tag, className = "", text = "") {
   const node = document.createElement(tag);
+
   if (className) node.className = className;
   if (text) node.textContent = text;
+
   return node;
 }
 
@@ -149,8 +157,10 @@ function closeModal() {
 
 function actionButton(label, callback, className = "small-action") {
   const button = element("button", className, label);
+
   button.type = "button";
   button.addEventListener("click", callback);
+
   return button;
 }
 
@@ -478,6 +488,8 @@ function logoutUser() {
   state.user = null;
   state.subscription = { active: false, plan: "Free" };
 
+  loadMovies();
+
   showToast("Logged out");
 }
 
@@ -515,15 +527,22 @@ function showMovieDetails(id) {
       "Unlock Premium",
       () => {
         closeModal();
-        choosePlan("Monthly");
+        choosePlan("monthly");
       },
+      "gold-button"
+    ));
+
+  } else if (movie.access === "premium" && movie.video) {
+    actions.appendChild(actionButton(
+      "Watch Premium Video",
+      () => openPlayer(movie),
       "gold-button"
     ));
 
   } else if (movie.access === "premium") {
     actions.appendChild(actionButton(
-      "Premium playback unavailable",
-      () => showToast("Protected playback API is not configured.")
+      "Premium video unavailable",
+      () => showToast("No protected video URL was returned.")
     ));
 
   } else if (movie.video) {
@@ -547,6 +566,12 @@ function showMovieDetails(id) {
 function openPlayer(movie) {
   if (!movie.video || !validHttpsURL(movie.video)) {
     showToast("Valid HTTPS video URL required.");
+    return;
+  }
+
+  if (movie.access === "premium" && !state.subscription.active) {
+    showToast("Active Premium membership required.");
+    choosePlan("monthly");
     return;
   }
 
@@ -591,14 +616,61 @@ function openPlayer(movie) {
 }
 
 /* =========================================
-   SUBSCRIPTION
-   Worker currently has payments disabled.
+   RAZORPAY CHECKOUT
+   TEST MODE ONLY
 ========================================= */
 
+function loadRazorpay() {
+  if (window.Razorpay) return Promise.resolve();
+
+  if (razorpayLoading) return razorpayLoading;
+
+  razorpayLoading = new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+
+    script.onload = () => {
+      if (window.Razorpay) {
+        resolve();
+      } else {
+        reject(new Error("Razorpay Checkout failed to load."));
+      }
+    };
+
+    script.onerror = () => {
+      razorpayLoading = null;
+      reject(new Error("Could not load Razorpay Checkout."));
+    };
+
+    document.head.appendChild(script);
+  });
+
+  return razorpayLoading;
+}
+
+function normalizePlan(plan) {
+  const value = String(plan || "").toLowerCase();
+
+  if (value.includes("year")) return "yearly";
+  if (value.includes("month")) return "monthly";
+  if (value === "free") return "free";
+
+  return value;
+}
+
 async function choosePlan(plan) {
-  if (plan === "Free") {
+  const selectedPlan = normalizePlan(plan);
+
+  if (selectedPlan === "free") {
     showToast("Free catalogue selected.");
     closeModal();
+    return;
+  }
+
+  if (!["monthly", "yearly"].includes(selectedPlan)) {
+    showToast("Invalid subscription plan.");
     return;
   }
 
@@ -608,7 +680,134 @@ async function choosePlan(plan) {
     return;
   }
 
-  showToast("Payments are currently disabled on the server.");
+  try {
+    showToast("Preparing secure payment...");
+
+    await loadRazorpay();
+
+    const orderResult = await apiRequest("/payment/create-order", {
+      method: "POST",
+      body: JSON.stringify({
+        plan: selectedPlan
+      })
+    });
+
+    const orderData = orderResult.order || orderResult;
+
+    const keyId =
+      orderResult.keyId ||
+      orderResult.key_id ||
+      orderResult.key ||
+      orderData.keyId ||
+      orderData.key_id;
+
+    const orderId =
+      orderResult.orderId ||
+      orderResult.order_id ||
+      orderData.id;
+
+    const amount = Number(
+      orderResult.amount ?? orderData.amount
+    );
+
+    const currency =
+      orderResult.currency ||
+      orderData.currency ||
+      "INR";
+
+    if (!keyId || !orderId || !Number.isFinite(amount) || amount <= 0) {
+      console.error("Invalid create-order response:", orderResult);
+      throw new Error("Invalid payment order response from server.");
+    }
+
+    const options = {
+      key: keyId,
+      amount,
+      currency,
+      name: "SIDDHARTH ENTERTAINMENT",
+      description: selectedPlan === "monthly"
+        ? "Monthly Premium Membership"
+        : "Yearly Premium Membership",
+
+      order_id: orderId,
+
+      prefill: {
+        email: orderResult.email || state.user?.email || ""
+      },
+
+      theme: {
+        color: "#d5b477"
+      },
+
+      handler: async function (paymentResponse) {
+        try {
+          showToast("Verifying payment securely...");
+
+          const verification = await apiRequest("/payment/verify", {
+            method: "POST",
+            body: JSON.stringify({
+              razorpay_order_id: paymentResponse.razorpay_order_id,
+              razorpay_payment_id: paymentResponse.razorpay_payment_id,
+              razorpay_signature: paymentResponse.razorpay_signature
+            })
+          });
+
+          if (
+            verification.success === false ||
+            verification.verified === false
+          ) {
+            throw new Error(
+              verification.message || "Payment verification failed."
+            );
+          }
+
+          await loadSubscription();
+
+          if (!state.subscription.active) {
+            throw new Error(
+              "Payment received, but subscription is not active yet. Refresh membership status."
+            );
+          }
+
+          await loadMovies();
+
+          closeModal();
+
+          showToast("Premium membership activated successfully!");
+
+          editProfile();
+
+        } catch (error) {
+          console.error("PAYMENT VERIFICATION ERROR:", error);
+
+          showToast("Verification error: " + error.message);
+        }
+      },
+
+      modal: {
+        ondismiss: function () {
+          showToast("Payment window closed.");
+        }
+      }
+    };
+
+    const checkout = new window.Razorpay(options);
+
+    checkout.on("payment.failed", function (response) {
+      console.error("RAZORPAY PAYMENT FAILED:", response.error);
+
+      showToast(
+        response.error?.description || "Payment failed. Please try again."
+      );
+    });
+
+    checkout.open();
+
+  } catch (error) {
+    console.error("SUBSCRIPTION ERROR:", error);
+
+    showToast("Payment error: " + error.message);
+  }
 }
 
 /* =========================================
@@ -969,6 +1168,7 @@ function editProfile() {
 
   box.appendChild(actionButton("Refresh Membership", async () => {
     await loadSubscription();
+    await loadMovies();
     closeModal();
     editProfile();
   }));
