@@ -9,8 +9,7 @@
 <title>SIDDHARTH | Premium Entertainment</title>
 <link rel="stylesheet" href="styles.css">
 </head>
-<body><script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-<script src="app.js"></script>
+<body>
 
 <div id="toast" class="toast"></div>
 
@@ -117,6 +116,7 @@
   </div>
 
   <div class="movie-grid" id="movieGrid"></div>
+
   <div id="emptyState" class="empty-state hidden">
     <h3>No titles found</h3>
     <p>Try changing your search or filters.</p>
@@ -207,7 +207,7 @@
       <button class="outline-button plan-action" data-plan="Yearly">Choose Yearly</button>
     </article>
   </div>
-  <p class="disclaimer">Prices are illustrative. Payment and subscription activation are not connected.</p>
+  <p class="disclaimer">Payment availability depends on verified payment configuration.</p>
 </section>
 
 <section class="profile-section" id="profile">
@@ -219,19 +219,19 @@
   <button class="gold-button" id="editProfile">Edit Profile</button>
 </section>
 
-<section class="admin-section" id="admin">
+<!-- ADMIN STUDIO: HIDDEN UNTIL AUTHENTICATED -->
+<section class="admin-section hidden" id="admin">
   <div class="section-heading">
     <div>
-      <div class="eyebrow">CONTENT MANAGEMENT PREVIEW</div>
+      <div class="eyebrow">SECURE CONTENT MANAGEMENT</div>
       <h2>Admin Studio</h2>
-      <p>Manage the local demonstration catalogue.</p>
+      <p>Manage your authorized movie catalogue.</p>
     </div>
-    <span class="admin-badge">DEMO MODE</span>
+    <span class="admin-badge">ADMIN AREA</span>
   </div>
 
-  <div class="admin-warning">
-    This browser-only studio is not a secure administrator account.
-    Changes are saved only in this browser. Do not publish private credentials or media keys here.
+  <div class="admin-warning" id="adminWarning">
+    Admin access is restricted. Sign in with your administrator account.
   </div>
 
   <form id="movieForm" class="admin-form">
@@ -239,18 +239,23 @@
     <input id="movieGenre" placeholder="Genre" required maxlength="40">
     <input id="movieLanguage" placeholder="Language" value="English" required>
     <input id="movieYear" type="number" placeholder="Release year" min="1900" max="2100" required>
+
     <select id="movieType">
       <option>Movie</option>
       <option>Series</option>
       <option>Documentary</option>
     </select>
+
     <select id="movieAccess">
       <option value="free">Free</option>
       <option value="premium">Premium</option>
     </select>
+
     <input id="moviePoster" type="url" placeholder="Poster image URL (optional)">
     <input id="movieVideo" type="url" placeholder="Authorized video URL (optional)">
+
     <textarea id="movieDescription" placeholder="Movie description" required maxlength="500"></textarea>
+
     <button type="submit" class="gold-button">Add to Catalogue</button>
   </form>
 
@@ -271,7 +276,6 @@
     <a href="#about">About</a>
     <a href="#plans">Membership</a>
     <a href="#profile">Account</a>
-    <a href="#admin">Admin Studio</a>
   </div>
   <p>© <span id="year"></span> SIDDHARTH Entertainment.</p>
   <p>Only authorized content may be distributed.</p>
@@ -284,6 +288,8 @@
   </div>
 </div>
 
+<script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <script src="app.js"></script>
+
 </body>
 </html>
