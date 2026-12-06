@@ -48,6 +48,7 @@ function element(tag, className = "", text = "") {
 
 function showToast(message) {
   const toast = $("#toast");
+
   if (!toast) {
     console.log(message);
     return;
@@ -55,8 +56,12 @@ function showToast(message) {
 
   toast.textContent = message;
   toast.classList.add("show");
+
   clearTimeout(showToast.timer);
-  showToast.timer = setTimeout(() => toast.classList.remove("show"), 2800);
+
+  showToast.timer = setTimeout(() => {
+    toast.classList.remove("show");
+  }, 2800);
 }
 
 function getToken(type = "user") {
@@ -72,17 +77,40 @@ async function apiRequest(path, options = {}, auth = "user") {
   };
 
   const token = getToken(auth);
-  if (token) headers.Authorization = `Bearer ${token}`;
 
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers
-  });
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  let response;
+
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      ...options,
+      headers
+    });
+  } catch (error) {
+    console.error("API NETWORK ERROR:", error);
+    throw new Error("Server connection failed. Please try again.");
+  }
 
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(data.error || `Server error (${response.status})`);
+    const error = new Error(
+      data.error || `Server error (${response.status})`
+    );
+
+    error.status = response.status;
+    error.requestId = data.requestId || null;
+
+    console.error("API ERROR:", {
+      path,
+      status: response.status,
+      response: data
+    });
+
+    throw error;
   }
 
   return data;
@@ -150,16 +178,18 @@ async function loadMovies() {
     const result = await apiRequest("/movies");
 
     if (!Array.isArray(result.movies)) {
-      throw new Error("Worker response does not contain a movies array");
+      throw new Error("Worker response does not contain movies.");
     }
 
     state.movies = result.movies.map(normalizeMovie);
 
     const ids = new Set(state.movies.map(movie => movie.id));
+
     state.watchlist = state.watchlist.filter(id => ids.has(id));
 
     saveData();
     refreshAll();
+
   } catch (error) {
     console.error("Movie loading error:", error);
     showToast("Movie loading failed: " + error.message);
@@ -206,7 +236,9 @@ function createMovieCard(movie) {
   ));
 
   const info = element("div", "card-content");
+
   info.appendChild(element("h3", "", movie.title));
+
   info.appendChild(element(
     "p",
     "card-meta",
@@ -240,9 +272,12 @@ function renderMovies() {
   if (!grid) return;
 
   const filtered = getFilteredMovies();
+
   grid.replaceChildren();
 
-  filtered.forEach(movie => grid.appendChild(createMovieCard(movie)));
+  filtered.forEach(movie => {
+    grid.appendChild(createMovieCard(movie));
+  });
 
   const count = $("#resultCount");
   if (count) count.textContent = `${filtered.length} titles`;
@@ -277,6 +312,7 @@ function toggleWatchlist(id) {
   saveData();
   renderMovies();
   renderWatchlist();
+
   showToast("Watchlist updated");
 }
 
@@ -286,6 +322,7 @@ function toggleWatchlist(id) {
 
 function showAuth() {
   const box = element("div");
+
   box.append(
     element("div", "eyebrow", "MEMBER ACCOUNT"),
     element("h2", "", "Sign in or Register")
@@ -295,16 +332,23 @@ function showAuth() {
   email.type = "email";
   email.placeholder = "Email address";
   email.required = true;
+  email.autocomplete = "email";
 
   const password = element("input");
   password.type = "password";
-  password.placeholder = "Password (minimum 8 characters)";
+  password.placeholder = "Password (minimum 10 characters)";
   password.required = true;
-  password.minLength = 8;
+  password.minLength = 10;
+  password.maxLength = 128;
+  password.autocomplete = "current-password";
 
   const status = element("p", "card-meta");
 
-  const login = actionButton("Login", () => authenticate("login"));
+  const login = actionButton(
+    "Login",
+    () => authenticate("login")
+  );
+
   const register = actionButton(
     "Create Account",
     () => authenticate("register"),
@@ -312,8 +356,20 @@ function showAuth() {
   );
 
   async function authenticate(mode) {
-    if (!email.value.trim() || password.value.length < 8) {
-      status.textContent = "Enter a valid email and password.";
+    const cleanEmail = email.value.trim().toLowerCase();
+
+    if (!cleanEmail) {
+      status.textContent = "Enter your email address.";
+      return;
+    }
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      status.textContent = "Enter a valid email address.";
+      return;
+    }
+
+    if (password.value.length < 10 || password.value.length > 128) {
+      status.textContent = "Password must be 10 to 128 characters.";
       return;
     }
 
@@ -322,31 +378,51 @@ function showAuth() {
     status.textContent = "Please wait...";
 
     try {
-      const result = await apiRequest(
-        mode === "login" ? "/users/login" : "/users/register",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            email: email.value.trim(),
-            password: password.value
-          })
-        }
-      );
+      const endpoint = mode === "login"
+        ? "/users/login"
+        : "/users/register";
 
-      if (result.token) {
-        sessionStorage.setItem(STORAGE.userToken, result.token);
-      }
+      const result = await apiRequest(endpoint, {
+        method: "POST",
+        body: JSON.stringify({
+          email: cleanEmail,
+          password: password.value
+        })
+      });
 
-      if (!getToken("user")) {
+      if (!result.token) {
         throw new Error("Worker did not return a login token.");
       }
 
+      sessionStorage.setItem(STORAGE.userToken, result.token);
+
       password.value = "";
+
       await loadUser();
+
+      if (!state.user) {
+        throw new Error("Account session could not be loaded.");
+      }
+
       closeModal();
-      showToast(mode === "login" ? "Login successful" : "Account created");
+
+      showToast(
+        mode === "login"
+          ? "Login successful"
+          : "Account created successfully"
+      );
+
     } catch (error) {
-      status.textContent = error.message;
+      console.error("AUTHENTICATION ERROR:", error);
+
+      let message = error.message;
+
+      if (error.requestId) {
+        message += ` (Request ID: ${error.requestId})`;
+      }
+
+      status.textContent = message;
+
     } finally {
       login.disabled = false;
       register.disabled = false;
@@ -354,6 +430,7 @@ function showAuth() {
   }
 
   box.append(email, password, login, register, status);
+
   openModal(box);
 }
 
@@ -366,13 +443,18 @@ async function loadUser() {
 
   try {
     const result = await apiRequest("/users/me");
+
     state.user = result.user || result;
+
     await loadSubscription();
+
   } catch (error) {
+    console.error("User session:", error);
+
     sessionStorage.removeItem(STORAGE.userToken);
+
     state.user = null;
     state.subscription = { active: false, plan: "Free" };
-    console.error("User session:", error);
   }
 }
 
@@ -384,6 +466,7 @@ async function loadSubscription() {
       active: result.active === true || result.status === "active",
       plan: result.plan || "Free"
     };
+
   } catch {
     state.subscription = { active: false, plan: "Free" };
   }
@@ -391,8 +474,10 @@ async function loadSubscription() {
 
 function logoutUser() {
   sessionStorage.removeItem(STORAGE.userToken);
+
   state.user = null;
   state.subscription = { active: false, plan: "Free" };
+
   showToast("Logged out");
 }
 
@@ -416,7 +501,9 @@ function showMovieDetails(id) {
   const actions = element("div", "card-actions");
 
   actions.appendChild(actionButton(
-    state.watchlist.includes(movie.id) ? "Remove from My List" : "Add to My List",
+    state.watchlist.includes(movie.id)
+      ? "Remove from My List"
+      : "Add to My List",
     () => {
       toggleWatchlist(movie.id);
       closeModal();
@@ -432,16 +519,19 @@ function showMovieDetails(id) {
       },
       "gold-button"
     ));
+
   } else if (movie.access === "premium") {
     actions.appendChild(actionButton(
       "Premium playback unavailable",
-      () => showToast("A protected playback API is not configured.")
+      () => showToast("Protected playback API is not configured.")
     ));
+
   } else if (movie.video) {
     actions.appendChild(actionButton(
       "Watch Video",
       () => openPlayer(movie)
     ));
+
   } else {
     actions.appendChild(actionButton(
       "Playback unavailable",
@@ -450,6 +540,7 @@ function showMovieDetails(id) {
   }
 
   box.appendChild(actions);
+
   openModal(box);
 }
 
@@ -467,6 +558,7 @@ function openPlayer(movie) {
   );
 
   const video = document.createElement("video");
+
   video.controls = true;
   video.playsInline = true;
   video.preload = "metadata";
@@ -474,11 +566,16 @@ function openPlayer(movie) {
 
   const source = document.createElement("source");
   source.src = movie.video;
+
   video.appendChild(source);
   box.appendChild(video);
 
   state.history = [
-    { id: movie.id, title: movie.title, date: new Date().toISOString() },
+    {
+      id: movie.id,
+      title: movie.title,
+      date: new Date().toISOString()
+    },
     ...state.history.filter(item => String(item.id) !== movie.id)
   ].slice(0, 30);
 
@@ -494,45 +591,9 @@ function openPlayer(movie) {
 }
 
 /* =========================================
-   RAZORPAY CHECKOUT
-   Use Test Mode credentials for testing.
+   SUBSCRIPTION
+   Worker currently has payments disabled.
 ========================================= */
-
-function loadRazorpayScript() {
-  return new Promise((resolve, reject) => {
-    if (window.Razorpay) {
-      resolve();
-      return;
-    }
-
-    let script = document.querySelector(
-      'script[src*="checkout.razorpay.com"]'
-    );
-
-    if (script?.dataset.loaded === "true") {
-      resolve();
-      return;
-    }
-
-    if (!script) {
-      script = document.createElement("script");
-      script.src = "https://checkout.razorpay.com/v1/checkout.js";
-      script.async = true;
-    }
-
-    script.addEventListener("load", () => {
-      script.dataset.loaded = "true";
-      if (window.Razorpay) resolve();
-      else reject(new Error("Razorpay Checkout failed to initialize."));
-    }, { once: true });
-
-    script.addEventListener("error", () => {
-      reject(new Error("Could not load Razorpay Checkout."));
-    }, { once: true });
-
-    if (!script.isConnected) document.head.appendChild(script);
-  });
-}
 
 async function choosePlan(plan) {
   if (plan === "Free") {
@@ -547,96 +608,7 @@ async function choosePlan(plan) {
     return;
   }
 
-  const planKey = String(plan).toLowerCase();
-
-  if (!["monthly", "yearly"].includes(planKey)) {
-    showToast("Invalid membership plan.");
-    return;
-  }
-
-  const box = element("div");
-
-  box.append(
-    element("div", "eyebrow", "SIDDHARTH MEMBERSHIP"),
-    element("h2", "", `${plan} Premium`),
-    element("p", "", planKey === "monthly" ? "₹99 / month" : "₹999 / year"),
-    element("p", "card-meta", "Razorpay Test Mode")
-  );
-
-  const payButton = actionButton(
-    "Continue to Checkout",
-    async () => {
-      payButton.disabled = true;
-      payButton.textContent = "Preparing checkout...";
-
-      try {
-        await loadRazorpayScript();
-
-        const result = await apiRequest("/payment/create-order", {
-          method: "POST",
-          body: JSON.stringify({ plan: planKey })
-        });
-
-        if (!result.order?.id || !result.key_id) {
-          throw new Error("Invalid Razorpay order response from Worker.");
-        }
-
-        const checkout = new window.Razorpay({
-          key: result.key_id,
-          amount: result.order.amount,
-          currency: result.order.currency || "INR",
-          name: "SIDDHARTH Entertainment",
-          description: `${plan} Premium Membership`,
-          order_id: result.order.id,
-
-          handler: async response => {
-            try {
-              await apiRequest("/payment/verify", {
-                method: "POST",
-                body: JSON.stringify({
-                  razorpay_order_id: response.razorpay_order_id,
-                  razorpay_payment_id: response.razorpay_payment_id,
-                  razorpay_signature: response.razorpay_signature
-                })
-              });
-
-              await loadSubscription();
-              closeModal();
-
-              showToast(
-                state.subscription.active
-                  ? "Payment verified. Premium activated."
-                  : "Payment verified. Refresh membership status."
-              );
-            } catch (error) {
-              showToast("Verification failed: " + error.message);
-            }
-          },
-
-          modal: {
-            ondismiss: () => showToast("Checkout closed.")
-          },
-
-          theme: { color: "#e50914" }
-        });
-
-        checkout.on("payment.failed", event => {
-          showToast(event.error?.description || "Payment failed.");
-        });
-
-        closeModal();
-        checkout.open();
-      } catch (error) {
-        showToast(error.message);
-        payButton.disabled = false;
-        payButton.textContent = "Continue to Checkout";
-      }
-    },
-    "gold-button action"
-  );
-
-  box.appendChild(payButton);
-  openModal(box);
+  showToast("Payments are currently disabled on the server.");
 }
 
 /* =========================================
@@ -657,6 +629,7 @@ if (adminSection && !adminWarning) {
 const adminLoginPanel = element("div", "admin-login-panel");
 const adminLoginForm = element("form", "admin-form");
 const adminToolbar = element("div", "admin-toolbar");
+
 const adminStatus = element(
   "p",
   "card-meta",
@@ -667,11 +640,13 @@ const usernameInput = element("input");
 usernameInput.placeholder = "Admin username";
 usernameInput.value = "admin";
 usernameInput.required = true;
+usernameInput.autocomplete = "username";
 
 const passwordInput = element("input");
 passwordInput.type = "password";
 passwordInput.placeholder = "Admin password";
 passwordInput.required = true;
+passwordInput.autocomplete = "current-password";
 
 const loginButton = element("button", "gold-button", "Admin Login");
 loginButton.type = "submit";
@@ -701,7 +676,6 @@ if (adminSection) {
   }
 }
 
-/* Admin button: create automatically if HTML does not contain it. */
 let adminAccessButton = $("#adminAccessButton");
 
 if (!adminAccessButton) {
@@ -713,8 +687,10 @@ if (!adminAccessButton) {
       "outline-button",
       "Admin Login"
     );
+
     adminAccessButton.id = "adminAccessButton";
     adminAccessButton.type = "button";
+
     headerActions.appendChild(adminAccessButton);
   }
 }
@@ -752,6 +728,7 @@ adminAccessButton?.addEventListener("click", () => {
   }
 
   setAdminVisibility(false, true);
+
   adminSection.scrollIntoView({ behavior: "smooth" });
 });
 
@@ -775,6 +752,7 @@ async function loginAdmin(event) {
     }
 
     sessionStorage.setItem(STORAGE.adminToken, result.token);
+
     passwordInput.value = "";
 
     const verify = await apiRequest("/admin/verify", {}, "admin");
@@ -784,13 +762,20 @@ async function loginAdmin(event) {
     }
 
     setAdminVisibility(true);
+
     await loadMovies();
+
     showToast("Admin login successful.");
+
   } catch (error) {
     sessionStorage.removeItem(STORAGE.adminToken);
+
     setAdminVisibility(false, true);
+
     loginStatus.textContent = error.message;
+
     showToast(error.message);
+
   } finally {
     loginButton.disabled = false;
   }
@@ -798,8 +783,11 @@ async function loginAdmin(event) {
 
 function logoutAdmin() {
   sessionStorage.removeItem(STORAGE.adminToken);
+
   passwordInput.value = "";
+
   setAdminVisibility(false, false);
+
   showToast("Admin logged out.");
 }
 
@@ -813,7 +801,9 @@ async function verifyAdmin() {
 
   try {
     const result = await apiRequest("/admin/verify", {}, "admin");
+
     setAdminVisibility(result.authenticated === true);
+
   } catch {
     sessionStorage.removeItem(STORAGE.adminToken);
     setAdminVisibility(false, false);
@@ -866,13 +856,17 @@ async function deleteMovie(id) {
     }, "admin");
 
     state.watchlist = state.watchlist.filter(item => item !== String(id));
+
     state.history = state.history.filter(
       item => String(item.id) !== String(id)
     );
 
     saveData();
+
     await loadMovies();
+
     showToast("Movie deleted.");
+
   } catch (error) {
     showToast(error.message);
   }
@@ -913,6 +907,7 @@ if (adminForm) {
     }
 
     const submit = adminForm.querySelector('[type="submit"]');
+
     if (submit) submit.disabled = true;
 
     try {
@@ -934,12 +929,16 @@ if (adminForm) {
       adminForm.reset();
 
       const languageField = $("#movieLanguage");
+
       if (languageField) languageField.value = "English";
 
       await loadMovies();
+
       showToast("Movie added to database.");
+
     } catch (error) {
       showToast(error.message);
+
     } finally {
       if (submit) submit.disabled = false;
     }
@@ -1002,7 +1001,9 @@ function renderHistory() {
       isNaN(date.getTime()) ? "" : date.toLocaleString()
     ));
 
-    const movie = state.movies.find(m => m.id === String(item.id));
+    const movie = state.movies.find(
+      m => m.id === String(item.id)
+    );
 
     row.append(
       info,
@@ -1101,9 +1102,13 @@ function refreshAll() {
 
 async function initializeApp() {
   const year = $("#year");
-  if (year) year.textContent = new Date().getFullYear();
+
+  if (year) {
+    year.textContent = new Date().getFullYear();
+  }
 
   refreshAll();
+
   setAdminVisibility(false, false);
 
   await loadMovies();
